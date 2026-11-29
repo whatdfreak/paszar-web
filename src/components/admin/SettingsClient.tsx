@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
@@ -8,10 +8,12 @@ import {
   changeAdminPassword,
   updateStoreSettings,
 } from "@/actions/settings.actions";
+import { uploadProductImage } from "@/actions/product.actions";
 import {
   TIME_SLOT_OPTIONS,
   type DaySchedule,
 } from "@/lib/store-hours";
+import type { BankAccountItem } from "@/lib/payment-methods";
 import { AdminTopBar } from "@/components/admin/AdminTopBar";
 import { AdminSelect } from "@/components/admin/AdminSelect";
 import { useAdminI18n, type AdminLang } from "@/lib/admin-i18n";
@@ -26,6 +28,11 @@ import {
   ExternalLink,
   Clock,
   Globe,
+  Landmark,
+  QrCode,
+  UploadCloud,
+  Trash2,
+  Plus,
 } from "lucide-react";
 
 interface SettingsClientProps {
@@ -37,6 +44,9 @@ interface SettingsClientProps {
     whatsappNumber: string;
     storeName: string;
     schedule: DaySchedule[];
+    bankAccounts: BankAccountItem[];
+    qrisImageUrl: string | null;
+    pickupAddress: string;
   };
 }
 
@@ -78,6 +88,47 @@ export default function SettingsClient({
     text: string;
   } | null>(null);
   const [isSavingStore, startStoreTransition] = useTransition();
+  const [isUploadingQris, setIsUploadingQris] = useState(false);
+  const qrisInputRef = useRef<HTMLInputElement>(null);
+
+  const handleQrisUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStoreMsg({
+        type: "error",
+        text: "Format gambar QRIS harus JPG, PNG, atau WebP.",
+      });
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setStoreMsg({
+        type: "error",
+        text: "Ukuran gambar QRIS maksimal 2 MB.",
+      });
+      return;
+    }
+    setStoreMsg(null);
+    setIsUploadingQris(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await uploadProductImage(fd);
+      if (res.success) {
+        setStore((s) => ({ ...s, qrisImageUrl: res.data.url }));
+      } else {
+        setStoreMsg({ type: "error", text: res.error });
+      }
+    } catch {
+      setStoreMsg({
+        type: "error",
+        text: "Gagal mengunggah gambar QRIS.",
+      });
+    } finally {
+      setIsUploadingQris(false);
+    }
+  };
 
   const handleProfileSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,6 +222,36 @@ export default function SettingsClient({
       setStoreMsg({ type: "error", text: "Nama toko minimal 3 karakter." });
       return;
     }
+    const cleanedBanks = store.bankAccounts.map((b, idx) => ({
+      id: b.id || `bank-${idx + 1}`,
+      bankName: b.bankName.trim(),
+      accountNumber: b.accountNumber.trim(),
+      accountHolder: b.accountHolder.trim(),
+    }));
+    if (cleanedBanks.length === 0) {
+      setStoreMsg({
+        type: "error",
+        text: "Minimal 1 rekening bank harus terdaftar.",
+      });
+      return;
+    }
+    for (let i = 0; i < cleanedBanks.length; i++) {
+      const b = cleanedBanks[i];
+      if (b.bankName.length < 2 || b.accountNumber.length < 4 || b.accountHolder.length < 2) {
+        setStoreMsg({
+          type: "error",
+          text: `Lengkapi Nama Bank, Nomor Rekening, dan Atas Nama pada Rekening #${i + 1}.`,
+        });
+        return;
+      }
+    }
+    if (store.pickupAddress.trim().length < 5) {
+      setStoreMsg({
+        type: "error",
+        text: "Alamat pengambilan Koperasi wajib diisi.",
+      });
+      return;
+    }
 
     for (const dayRow of store.schedule) {
       if (dayRow.isOpen && dayRow.closeTime <= dayRow.openTime) {
@@ -187,12 +268,15 @@ export default function SettingsClient({
         whatsappNumber: store.whatsappNumber.trim(),
         storeName: store.storeName.trim(),
         schedule: store.schedule,
+        bankAccounts: cleanedBanks,
+        qrisImageUrl: store.qrisImageUrl?.trim() || null,
+        pickupAddress: store.pickupAddress.trim(),
       });
       if (res.success) {
         setStore(res.data);
         setStoreMsg({
           type: "success",
-          text: "Pengaturan kontak WhatsApp & jadwal operasional berhasil disimpan.",
+          text: "Pengaturan toko, pembayaran & jadwal operasional berhasil disimpan.",
         });
         router.refresh();
       } else {
@@ -552,6 +636,227 @@ export default function SettingsClient({
                   maxLength={100}
                   className={inputCls}
                 />
+              </div>
+
+              {/* Pengaturan Pembayaran (Multi Rekening Bank, QRIS & Lokasi Ambil) */}
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Landmark className="w-4 h-4 text-slate-500" />
+                    <h3 className="text-xs font-semibold text-slate-800">
+                      Pembayaran (Rekening Bank / ATM, QRIS &amp; Cash)
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={store.bankAccounts.length >= 10}
+                    onClick={() => {
+                      setStoreMsg(null);
+                      setStore((s) => ({
+                        ...s,
+                        bankAccounts: [
+                          ...s.bankAccounts,
+                          {
+                            id: `bank-${Date.now()}`,
+                            bankName: "",
+                            accountNumber: "",
+                            accountHolder:
+                              s.bankAccounts[0]?.accountHolder ||
+                              "Koperasi Lapas Kelas IIA Kupang",
+                          },
+                        ],
+                      }));
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Tambah Rekening</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {store.bankAccounts.map((bank, idx) => (
+                    <div
+                      key={bank.id}
+                      className="p-3 rounded-lg border border-slate-200 bg-slate-50/60 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                          Rekening Bank #{idx + 1}
+                        </span>
+                        {store.bankAccounts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStoreMsg(null);
+                              setStore((s) => ({
+                                ...s,
+                                bankAccounts: s.bankAccounts.filter(
+                                  (_, bIdx) => bIdx !== idx
+                                ),
+                              }));
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Hapus</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            Nama Bank
+                          </label>
+                          <input
+                            type="text"
+                            value={bank.bankName}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setStoreMsg(null);
+                              setStore((s) => ({
+                                ...s,
+                                bankAccounts: s.bankAccounts.map((row, bIdx) =>
+                                  bIdx === idx ? { ...row, bankName: val } : row
+                                ),
+                              }));
+                            }}
+                            maxLength={80}
+                            placeholder="Bank BRI / Bank NTT / Mandiri"
+                            className={inputCls}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            Nomor Rekening
+                          </label>
+                          <input
+                            type="text"
+                            value={bank.accountNumber}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setStoreMsg(null);
+                              setStore((s) => ({
+                                ...s,
+                                bankAccounts: s.bankAccounts.map((row, bIdx) =>
+                                  bIdx === idx
+                                    ? { ...row, accountNumber: val }
+                                    : row
+                                ),
+                              }));
+                            }}
+                            maxLength={50}
+                            placeholder="0123-01-xxxxxx-xx-x"
+                            className={`${inputCls} font-mono`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          Atas Nama Rekening
+                        </label>
+                        <input
+                          type="text"
+                          value={bank.accountHolder}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setStoreMsg(null);
+                            setStore((s) => ({
+                              ...s,
+                              bankAccounts: s.bankAccounts.map((row, bIdx) =>
+                                bIdx === idx
+                                  ? { ...row, accountHolder: val }
+                                  : row
+                              ),
+                            }));
+                          }}
+                          maxLength={120}
+                          placeholder="Koperasi Lapas Kelas IIA Kupang"
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <QrCode className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Gambar Barcode QRIS Toko</span>
+                  </label>
+                  <input
+                    ref={qrisInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => void handleQrisUpload(e)}
+                    className="hidden"
+                  />
+                  {store.qrisImageUrl ? (
+                    <div className="flex items-center gap-3 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                      <img
+                        src={store.qrisImageUrl}
+                        alt="QRIS Koperasi PASzar"
+                        className="w-16 h-16 object-contain bg-white border border-slate-200 rounded"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-medium text-slate-700 truncate">
+                          QRIS aktif terpasang
+                        </p>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <button
+                            type="button"
+                            disabled={isUploadingQris}
+                            onClick={() => qrisInputRef.current?.click()}
+                            className="text-[11px] font-medium text-[#0B1C30] hover:underline"
+                          >
+                            Ganti QRIS
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setStore((s) => ({ ...s, qrisImageUrl: null }))
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline"
+                          >
+                            <Trash2 className="w-3 h-3" /> Hapus
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isUploadingQris}
+                      onClick={() => qrisInputRef.current?.click()}
+                      className="w-full h-10 px-3 rounded-lg border border-dashed border-slate-300 hover:border-slate-400 bg-slate-50/50 text-xs text-slate-600 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                    >
+                      <UploadCloud className="w-4 h-4 text-slate-400" />
+                      <span>
+                        {isUploadingQris
+                          ? "Mengunggah QRIS..."
+                          : "Upload Gambar Barcode QRIS (JPG/PNG/WebP)"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    Alamat Pengambilan Tunai (Cash Pickup)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={store.pickupAddress}
+                    onChange={(e) => {
+                      setStore((s) => ({ ...s, pickupAddress: e.target.value }));
+                      setStoreMsg(null);
+                    }}
+                    maxLength={300}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B1C30]/15 focus:border-[#0B1C30] transition-all bg-white"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2.5">

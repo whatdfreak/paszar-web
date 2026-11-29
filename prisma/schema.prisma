@@ -53,6 +53,7 @@ model Admin {
 model Category {
   id          String   @id @default(cuid())
   name        String   @unique
+  nameEn      String?  @map("name_en")
   slug        String   @unique
   description String?  @db.Text
   sortOrder   Int      @default(0) @map("sort_order")
@@ -87,6 +88,7 @@ model Category {
 model Product {
   id          String   @id @default(cuid())
   name        String
+  nameEn      String?  @map("name_en")
   slug        String   @unique
   description String   @db.Text
   story       String?  @db.Text
@@ -160,8 +162,13 @@ model Order {
   // Kolom ini nullable dan tidak digunakan di Fase 1 (MVP WA).
   // Ditambahkan sejak awal agar schema tidak perlu migrasi besar saat
   // Payment Gateway diintegrasikan di Fase 2.
-  paymentMethod      String?     @map("payment_method") // "midtrans_snap" | "manual_transfer"
+  paymentMethod      String?     @map("payment_method") // "BANK_TRANSFER" | "QRIS" | "CASH_PICKUP" | "CASH_COD"
+  paymentStatus      String      @default("UNPAID") @map("payment_status") // "UNPAID" | "AWAITING_VERIFICATION" | "PAID" | "REFUNDED"
+  paymentProofUrl    String?     @map("payment_proof_url")
   paymentToken       String?     @map("payment_token")  // Midtrans Snap token
+  customerLatitude   Float?      @map("customer_latitude")
+  customerLongitude  Float?      @map("customer_longitude")
+  locationNote       String?     @map("location_note") @db.Text
   // TODO: Fase 2 — tambahkan kolom berikut saat integrasi Payment Gateway:
   // midtransOrderId  String?   @unique @map("midtrans_order_id")
   // paymentUrl       String?   @map("payment_url")
@@ -172,12 +179,34 @@ model Order {
   updatedAt          DateTime    @updatedAt @map("updated_at")
 
   // Relations
-  items OrderItem[]
+  items              OrderItem[]
+  trackingLogs       OrderTrackingLog[]
 
   // Index untuk query tabel pesanan di admin dashboard
   @@index([status, createdAt(sort: Desc)], name: "idx_orders_status_created")
   @@index([orderCode], name: "idx_orders_order_code")
   @@map("orders")
+}
+
+// ================================================================
+// MODEL: OrderTrackingLog
+// ================================================================
+// Riwayat tracking tiket pesanan (perubahan status pesanan & pembayaran)
+// yang dapat dilacak oleh pembeli (/lacak) maupun Admin (/dashboard/pesanan).
+
+model OrderTrackingLog {
+  id            String      @id @default(cuid())
+  orderId       String      @map("order_id")
+  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status        OrderStatus
+  paymentStatus String?     @map("payment_status")
+  title         String
+  description   String?     @db.Text
+  actor         String      @default("SYSTEM")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([orderId, createdAt(sort: Asc)], name: "idx_order_tracking_logs_order_id")
+  @@map("order_tracking_logs")
 }
 
 // ================================================================
@@ -259,11 +288,17 @@ enum OrderStatus {
 // melalui dashboard /dashboard/pengaturan (tanpa perlu edit .env).
 
 model StoreSetting {
-  id               String   @id @default("default")
-  whatsappNumber   String   @map("whatsapp_number")
-  storeName        String   @default("PASzar Koperasi Lapas Kupang") @map("store_name")
-  operationalHours String   @default("Senin - Sabtu, 08.00 - 16.00 WITA") @map("operational_hours")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                String   @id @default("default")
+  whatsappNumber    String   @map("whatsapp_number")
+  storeName         String   @default("PASzar Koperasi Lapas Kupang") @map("store_name")
+  operationalHours  String   @default("Senin - Sabtu, 08.00 - 16.00 WITA") @map("operational_hours")
+  bankName          String   @default("Bank BRI / Bank NTT") @map("bank_name")
+  bankAccountNumber String   @default("Belum diatur di Pengaturan Admin") @map("bank_account_number")
+  bankAccountHolder String   @default("Koperasi Lapas Kelas IIA Kupang") @map("bank_account_holder")
+  bankAccounts      Json?    @map("bank_accounts")
+  qrisImageUrl      String?  @map("qris_image_url")
+  pickupAddress     String   @default("Koperasi Lapas Kelas IIA Kupang, Jl. Pemasyarakatan, Kota Kupang, NTT") @map("pickup_address")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("store_settings")
 }

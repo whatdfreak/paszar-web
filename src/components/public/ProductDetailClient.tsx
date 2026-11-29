@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useDictionary } from "@/hooks/useDictionary";
+import { useEffectiveLang } from "@/components/public/LangHydrator";
 import ProductActions from "@/components/public/ProductActions";
 import ProductCard, { type ProductCardData } from "@/components/public/ProductCard";
 
@@ -11,6 +12,7 @@ interface ProductDetailProps {
   product: {
     id: string;
     name: string;
+    nameEn?: string | null;
     price: number;
     image: string;
     galleryEnabled?: boolean;
@@ -22,6 +24,7 @@ interface ProductDetailProps {
     story: string | null;
     category: {
       name: string;
+      nameEn?: string | null;
       slug: string;
     };
   };
@@ -30,6 +33,9 @@ interface ProductDetailProps {
 
 export default function ProductDetailClient({ product, relatedProducts }: ProductDetailProps) {
   const d = useDictionary().product;
+  const lang = useEffectiveLang();
+  const displayName =
+    lang === "en" && product.nameEn?.trim() ? product.nameEn : product.name;
   const galleryImages = Array.from(
     new Set([
       product.image,
@@ -98,7 +104,7 @@ export default function ProductDetailClient({ product, relatedProducts }: Produc
             </Link>
             <span className="text-stone-300">/</span>
             <span className="text-stone-800 font-normal truncate max-w-[260px] sm:max-w-md">
-              {product.name}
+              {displayName}
             </span>
           </nav>
 
@@ -200,7 +206,7 @@ export default function ProductDetailClient({ product, relatedProducts }: Produc
                 className="text-2xl lg:text-[34px] font-normal text-stone-900 leading-tight mb-2.5"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                {product.name}
+                {displayName}
               </h1>
 
               {/* Client — price, qty, CTA buttons */}
@@ -212,6 +218,7 @@ export default function ProductDetailClient({ product, relatedProducts }: Produc
                   image: product.image,
                   slug: product.slug,
                   stock: product.stock,
+                  category: product.category.name,
                   externalUrl: product.externalUrl,
                 }}
               />

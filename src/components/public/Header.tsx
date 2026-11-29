@@ -6,25 +6,36 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCartStore, cartItemCount } from "@/stores/cartStore";
 import { useLangStore, type Lang } from "@/stores/langStore";
 import { useEffectiveLang } from "@/components/public/LangHydrator";
 import { useDictionary } from "@/hooks/useDictionary";
+import { translateCategoryName } from "@/lib/category-i18n";
+import {
+  trackOrderByTicket,
+  type PublicTrackedOrder,
+} from "@/actions/tracking.actions";
+import {
+  getPaymentMethodLabel,
+  getPaymentStatusLabel,
+} from "@/lib/payment-methods";
 
 export interface SearchProductItem {
   id: string;
   name: string;
+  nameEn?: string | null;
   slug: string;
   price: number;
   image: string;
   category: string;
+  categoryEn?: string | null;
 }
 
 const RECENT_SEARCHES_KEY = "paszar-recent-searches";
 const MAX_RECENT_SEARCHES = 5;
-const SEARCH_DEBOUNCE_MS = 220;
+const SEARCH_DEBOUNCE_MS = 160;
 
 function readRecentSearches(): string[] {
   if (typeof window === "undefined") return [];
@@ -129,6 +140,12 @@ export default function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [ticketCodeInput, setTicketCodeInput] = useState("");
+  const [trackedTicket, setTrackedTicket] =
+    useState<PublicTrackedOrder | null>(null);
+  const [ticketError, setTicketError] = useState<string | null>(null);
+  const [isTrackingTicket, startTrackTransition] = useTransition();
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
@@ -138,6 +155,7 @@ export default function Header({
   const headerRef = useRef<HTMLElement>(null);
   const langMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const ticketInputRef = useRef<HTMLInputElement>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toggleCart = useCartStore((s) => s.toggleCart);
@@ -167,7 +185,7 @@ export default function Header({
   }, []);
 
   useEffect(() => {
-    if (!langMenuOpen && !searchOpen) return;
+    if (!langMenuOpen && !searchOpen && !ticketOpen) return;
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (langMenuOpen && langMenuRef.current && !langMenuRef.current.contains(target)) {
@@ -176,11 +194,15 @@ export default function Header({
       if (searchOpen && headerRef.current && !headerRef.current.contains(target)) {
         setSearchOpen(false);
       }
+      if (ticketOpen && headerRef.current && !headerRef.current.contains(target)) {
+        setTicketOpen(false);
+      }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setLangMenuOpen(false);
         setSearchOpen(false);
+        setTicketOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
@@ -189,9 +211,10 @@ export default function Header({
       document.removeEventListener("mousedown", handleOutside);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [langMenuOpen, searchOpen]);
+  }, [langMenuOpen, searchOpen, ticketOpen]);
 
-  const isTransparent = isHomePage && !isScrolled && !searchOpen && !mobileMenuOpen;
+  const isTransparent =
+    isHomePage && !isScrolled && !searchOpen && !ticketOpen && !mobileMenuOpen;
 
   const navLinks = [
     { label: d.header.nav.home, href: "/" },
@@ -203,6 +226,7 @@ export default function Header({
   const handleSelectLang = (next: Lang) => {
     setLangMenuOpen(false);
     setMobileMenuOpen(false);
+    setTicketOpen(false);
     switchLang(next);
   };
 
@@ -212,6 +236,7 @@ export default function Header({
   ) => {
     setMobileMenuOpen(false);
     setSearchOpen(false);
+    setTicketOpen(false);
     if (!href.includes("#") && pathname === href) {
       e.preventDefault();
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -221,12 +246,45 @@ export default function Header({
   const handleToggleSearch = () => {
     const nextOpen = !searchOpen;
     setSearchOpen(nextOpen);
+    setTicketOpen(false);
     setLangMenuOpen(false);
     setMobileMenuOpen(false);
     if (nextOpen) {
       setRecentSearches(readRecentSearches());
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
+  };
+
+  const handleToggleTicket = () => {
+    const nextOpen = !ticketOpen;
+    setTicketOpen(nextOpen);
+    setSearchOpen(false);
+    setLangMenuOpen(false);
+    setMobileMenuOpen(false);
+    if (nextOpen) {
+      requestAnimationFrame(() => ticketInputRef.current?.focus());
+    }
+  };
+
+  const handleTrackTicketSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = ticketCodeInput.trim().toUpperCase();
+    if (!trimmed) {
+      setTicketError("Masukkan kode tiket pesanan (mis. PZ-2611T-K7M9Q).");
+      setTrackedTicket(null);
+      return;
+    }
+    setTicketError(null);
+    startTrackTransition(async () => {
+      const res = await trackOrderByTicket(trimmed);
+      if (res.success) {
+        setTrackedTicket(res.data);
+        setTicketCodeInput(res.data.orderCode);
+      } else {
+        setTrackedTicket(null);
+        setTicketError(res.error);
+      }
+    });
   };
 
   const handleSearchInputChange = (val: string) => {
@@ -274,11 +332,16 @@ export default function Header({
       setDebouncedQuery(trimmed);
     }
     setSearchOpen(false);
-    if (trimmed) {
-      router.push(`/katalog?q=${encodeURIComponent(trimmed)}`);
-    } else {
-      router.push("/katalog");
+    const targetUrl = trimmed
+      ? `/katalog?q=${encodeURIComponent(trimmed)}`
+      : "/katalog";
+    if (
+      typeof window !== "undefined" &&
+      window.location.pathname + window.location.search !== targetUrl
+    ) {
+      window.dispatchEvent(new Event("paszar:nav-start"));
     }
+    router.push(targetUrl);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -299,7 +362,9 @@ export default function Header({
           .filter(
             (p) =>
               p.name.toLowerCase().includes(normalizedDebounced) ||
-              p.category.toLowerCase().includes(normalizedDebounced)
+              (p.nameEn ?? "").toLowerCase().includes(normalizedDebounced) ||
+              p.category.toLowerCase().includes(normalizedDebounced) ||
+              (p.categoryEn ?? "").toLowerCase().includes(normalizedDebounced)
           )
           .slice(0, 6)
       : [];
@@ -308,48 +373,82 @@ export default function Header({
     ? "bg-transparent border-transparent"
     : "bg-white/95 backdrop-blur-md border-b border-stone-200";
   const iconColor = isTransparent
-    ? "text-white hover:text-stone-300"
+    ? "text-white hover:text-[#EEBF63]"
     : "text-stone-600 hover:text-stone-900";
   const navColor = isTransparent
-    ? "text-white hover:text-stone-300"
+    ? "text-white hover:text-[#EEBF63]"
     : "text-stone-600 hover:text-stone-900";
   const brandColor = isTransparent
-    ? "text-white hover:text-stone-300"
-    : "text-stone-900 hover:text-stone-600";
+    ? "text-white hover:text-[#EEBF63]"
+    : "text-stone-900 hover:text-stone-700";
 
   return (
     <header
       ref={headerRef}
       onMouseLeave={() => {
         if (searchOpen) setSearchOpen(false);
+        if (ticketOpen && !trackedTicket && !ticketCodeInput) {
+          setTicketOpen(false);
+        }
       }}
       className={`fixed w-full top-0 z-50 transition-colors duration-300 ${headerBg}`}
     >
       <div className="max-w-7xl mx-auto px-6 lg:px-12">
         <div className="flex items-center justify-between lg:grid lg:grid-cols-3 h-14">
-          {/* Logo (Left) */}
+          {/* Logo + Official Kemenimipas & Pemasyarakatan Emblems (Left) */}
           <Link
             href="/"
             onClick={(e) => handleNavClick(e, "/")}
-            className={`lg:justify-self-start text-base lg:text-lg tracking-[0.3em] uppercase transition-colors duration-300 ${brandColor} ${
-              isTransparent ? "font-normal" : "font-light"
-            }`}
-            style={{ fontFamily: "var(--font-display)" }}
+            className={`lg:justify-self-start flex items-center gap-2.5 transition-colors duration-300 ${brandColor}`}
           >
-            {d.header.brand}
+            <span className="flex items-center gap-1.5 shrink-0">
+              <Image
+                src="/images/logos/kemenimipas-logo.png"
+                alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+                width={32}
+                height={32}
+                unoptimized
+                className="w-7 h-7 object-contain shrink-0"
+              />
+              <Image
+                src="/images/logos/pemasyarakatan-logo.svg"
+                alt="Logo Pemasyarakatan"
+                width={32}
+                height={32}
+                className="w-7 h-7 object-contain shrink-0"
+              />
+            </span>
+            <span
+              className={`h-4 w-px ${
+                isTransparent ? "bg-white/35" : "bg-stone-300"
+              }`}
+              aria-hidden="true"
+            />
+            <span
+              className={`text-base lg:text-lg tracking-[0.28em] uppercase ${
+                isTransparent ? "font-normal" : "font-light"
+              }`}
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {d.header.brand}
+            </span>
           </Link>
 
-          {/* Desktop Nav (Centered Symmetric 4 Links) */}
+          {/* Desktop Nav (Symmetric 4 Links) */}
           <nav className="hidden lg:flex items-center justify-center gap-10 lg:justify-self-center">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={(e) => handleNavClick(e, link.href)}
-                className={`group relative whitespace-nowrap text-[11px] uppercase tracking-[0.2em] font-light transition-colors duration-300 ${navColor}`}
+                className={`group relative whitespace-nowrap text-[11px] uppercase tracking-[0.18em] font-light transition-colors duration-300 ${navColor}`}
               >
                 {link.label}
-                <span className="absolute -bottom-1 left-1/2 w-0 h-[1px] bg-current -translate-x-1/2 transition-all duration-300 group-hover:w-[calc(100%-0.2em)]" />
+                <span
+                  className={`absolute -bottom-1 left-1/2 w-0 h-[1.5px] -translate-x-1/2 transition-all duration-300 group-hover:w-[calc(100%-0.2em)] ${
+                    isTransparent ? "bg-[#EEBF63]" : "bg-[#C89B3C]"
+                  }`}
+                />
               </Link>
             ))}
           </nav>
@@ -376,6 +475,31 @@ export default function Header({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                />
+              </svg>
+            </button>
+
+            {/* Ticket Tracking Icon Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleTicket}
+              aria-label={d.header.trackTicket}
+              aria-expanded={ticketOpen}
+              title={d.header.trackTicket}
+              className={`transition-colors duration-300 cursor-pointer ${iconColor}`}
+            >
+              <svg
+                className="w-[17px] h-[17px]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z"
                 />
               </svg>
             </button>
@@ -490,6 +614,8 @@ export default function Header({
               onClick={() => {
                 setMobileMenuOpen(!mobileMenuOpen);
                 setSearchOpen(false);
+                setTicketOpen(false);
+                setLangMenuOpen(false);
               }}
               className={`lg:hidden transition-colors duration-300 ml-0.5 ${iconColor}`}
               aria-label="Toggle menu"
@@ -689,10 +815,14 @@ export default function Header({
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="text-[9px] uppercase tracking-[0.15em] text-stone-400 truncate">
-                              {item.category}
+                              {lang === "en" && item.categoryEn?.trim()
+                                ? item.categoryEn
+                                : translateCategoryName(item.category, lang)}
                             </p>
                             <p className="text-xs text-stone-900 group-hover:underline line-clamp-1">
-                              {item.name}
+                              {lang === "en" && item.nameEn?.trim()
+                                ? item.nameEn
+                                : item.name}
                             </p>
                             <p className="text-[11px] font-light text-stone-600 mt-0.5">
                               {formatRupiah(item.price)}
@@ -708,6 +838,160 @@ export default function Header({
                   )}
                 </div>
               )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Ticket Tracking Dropdown Drawer (Matches Search Drawer Styling & Animation) */}
+      <div
+        aria-hidden={!ticketOpen}
+        className={`transition-all duration-300 ease-out overflow-hidden bg-white ${
+          ticketOpen
+            ? "max-h-[560px] opacity-100 translate-y-0 border-t border-stone-200 pointer-events-auto"
+            : "max-h-0 opacity-0 -translate-y-2 border-t border-transparent pointer-events-none"
+        }`}
+      >
+        <div className="max-w-4xl mx-auto px-6 lg:px-8 py-6">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-4">
+              <p className="text-[10px] uppercase tracking-[0.25em] text-stone-400 font-normal">
+                {d.header.trackTicket}
+              </p>
+              <Link
+                href="/lacak"
+                tabIndex={ticketOpen ? 0 : -1}
+                onClick={() => setTicketOpen(false)}
+                className="text-[10px] uppercase tracking-[0.16em] text-stone-700 hover:text-stone-900 border-b border-stone-300 hover:border-stone-900 pb-0.5 transition-colors"
+              >
+                {lang === "en" ? "Open Tracking Page →" : "Buka Halaman Lacak Tiket →"}
+              </Link>
+            </div>
+            <button
+              type="button"
+              tabIndex={ticketOpen ? 0 : -1}
+              onClick={() => setTicketOpen(false)}
+              aria-label={d.header.searchBox.close}
+              className="text-stone-400 hover:text-stone-900 transition-colors p-1 cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleTrackTicketSubmit}
+            className="flex items-stretch border border-stone-300 focus-within:border-stone-900 transition-colors"
+          >
+            <div className="flex items-center pl-3.5 text-stone-400">
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z"
+                />
+              </svg>
+            </div>
+            <input
+              ref={ticketInputRef}
+              type="text"
+              maxLength={40}
+              tabIndex={ticketOpen ? 0 : -1}
+              value={ticketCodeInput}
+              onChange={(e) => setTicketCodeInput(e.target.value.toUpperCase())}
+              placeholder="Masukkan Kode Tiket Pesanan (mis. PZ-2611T-K7M9Q)"
+              className="flex-1 h-11 px-3 bg-white font-mono text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none rounded-none"
+            />
+            {ticketCodeInput && (
+              <button
+                type="button"
+                tabIndex={ticketOpen ? 0 : -1}
+                onClick={() => {
+                  setTicketCodeInput("");
+                  setTrackedTicket(null);
+                  setTicketError(null);
+                  ticketInputRef.current?.focus();
+                }}
+                aria-label="Clear"
+                className="px-2.5 text-stone-400 hover:text-stone-900 transition-colors cursor-pointer"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+            <button
+              type="submit"
+              tabIndex={ticketOpen ? 0 : -1}
+              disabled={isTrackingTicket}
+              className="px-6 bg-stone-900 text-white text-[11px] uppercase tracking-[0.2em] font-normal hover:bg-stone-800 transition-colors rounded-none cursor-pointer disabled:opacity-50"
+            >
+              {isTrackingTicket ? "..." : "Lacak"}
+            </button>
+          </form>
+
+          {ticketError && (
+            <p className="mt-3 text-xs text-red-600 font-light">{ticketError}</p>
+          )}
+
+          {trackedTicket && (
+            <div className="mt-4 border border-stone-200 bg-stone-50 p-4 space-y-3 animate-fade-in">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-2.5">
+                <div>
+                  <span className="font-mono text-xs font-medium text-stone-900">
+                    {trackedTicket.orderCode}
+                  </span>
+                  <span className="text-xs text-stone-500 ml-2">
+                    · {formatRupiah(trackedTicket.totalAmount)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="px-2 py-0.5 border border-stone-200 bg-white text-[10px] text-stone-700">
+                    {getPaymentMethodLabel(trackedTicket.paymentMethod)}
+                  </span>
+                  <span className="px-2 py-0.5 bg-stone-900 text-white text-[10px]">
+                    {getPaymentStatusLabel(trackedTicket.paymentStatus)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {trackedTicket.trackingLogs.slice(-3).map((log) => (
+                  <div
+                    key={log.id}
+                    className="pl-3 border-l-2 border-stone-900 text-xs"
+                  >
+                    <p className="font-medium text-stone-900">{log.title}</p>
+                    {log.description && (
+                      <p className="text-[11px] text-stone-500 font-light">
+                        {log.description}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-stone-200">
+                <span className="text-[11px] text-stone-500 font-light">
+                  {trackedTicket.customerNameMasked} · {trackedTicket.customerCity}
+                </span>
+                <Link
+                  href={`/lacak?code=${encodeURIComponent(trackedTicket.orderCode)}`}
+                  tabIndex={ticketOpen ? 0 : -1}
+                  onClick={() => setTicketOpen(false)}
+                  className="text-[11px] text-stone-900 hover:text-[#BA7517] underline underline-offset-4 transition-colors"
+                >
+                  Lihat detail lengkap →
+                </Link>
+              </div>
             </div>
           )}
         </div>

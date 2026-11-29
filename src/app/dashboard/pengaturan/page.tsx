@@ -4,6 +4,10 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseOperationalHours } from "@/lib/store-hours";
+import {
+  DEFAULT_PAYMENT_CONFIG,
+  parseBankAccounts,
+} from "@/lib/payment-methods";
 import SettingsClient from "@/components/admin/SettingsClient";
 
 export const metadata: Metadata = {
@@ -12,60 +16,46 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-interface StoreSettingRow {
-  whatsapp_number: string;
-  store_name: string;
-  operational_hours: string;
-}
-
 export default async function PengaturanPage() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
 
-  const admin = await prisma.admin.findUnique({
-    where: { id: session.user.id },
-    select: { name: true, email: true },
-  });
-
-  let storeData: {
-    whatsappNumber: string;
-    storeName: string;
-    operationalHours: string;
-  } | null = null;
-
-  try {
-    if ("storeSetting" in prisma && prisma.storeSetting) {
-      storeData = await prisma.storeSetting.findUnique({
+  const [admin, storeData] = await Promise.all([
+    prisma.admin.findUnique({
+      where: { id: session.user.id },
+      select: { name: true, email: true },
+    }),
+    prisma.storeSetting
+      .findUnique({
         where: { id: "default" },
         select: {
           whatsappNumber: true,
           storeName: true,
           operationalHours: true,
+          bankName: true,
+          bankAccountNumber: true,
+          bankAccountHolder: true,
+          bankAccounts: true,
+          qrisImageUrl: true,
+          pickupAddress: true,
         },
-      });
-    } else {
-      const rows = await prisma.$queryRaw<StoreSettingRow[]>`
-        SELECT whatsapp_number, store_name, operational_hours
-        FROM store_settings
-        WHERE id = 'default'
-        LIMIT 1
-      `;
-      if (rows[0]) {
-        storeData = {
-          whatsappNumber: rows[0].whatsapp_number,
-          storeName: rows[0].store_name,
-          operationalHours: rows[0].operational_hours,
-        };
-      }
-    }
-  } catch (err) {
-    console.error("[PengaturanPage] storeSetting fetch error:", err);
-  }
+      })
+      .catch((err) => {
+        console.error("[PengaturanPage] storeSetting fetch error:", err);
+        return null;
+      }),
+  ]);
 
   const envFallbackWa =
     process.env.ADMIN_WHATSAPP_NUMBER?.trim() ||
     process.env.NEXT_PUBLIC_ADMIN_WHATSAPP_NUMBER?.trim() ||
-    "6281234567890";
+    DEFAULT_PAYMENT_CONFIG.whatsappNumber;
+
+  const bankAccounts = parseBankAccounts(storeData?.bankAccounts, {
+    bankName: storeData?.bankName,
+    bankAccountNumber: storeData?.bankAccountNumber,
+    bankAccountHolder: storeData?.bankAccountHolder,
+  });
 
   return (
     <SettingsClient
@@ -77,6 +67,10 @@ export default async function PengaturanPage() {
         whatsappNumber: storeData?.whatsappNumber ?? envFallbackWa,
         storeName: storeData?.storeName ?? "PASzar Koperasi Lapas Kupang",
         schedule: parseOperationalHours(storeData?.operationalHours),
+        bankAccounts,
+        qrisImageUrl: storeData?.qrisImageUrl ?? null,
+        pickupAddress:
+          storeData?.pickupAddress ?? DEFAULT_PAYMENT_CONFIG.pickupAddress,
       }}
     />
   );

@@ -5,6 +5,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useDictionary } from "@/hooks/useDictionary";
 
@@ -25,33 +26,51 @@ export default function Footer() {
   };
 
   return (
-    <footer className="bg-stone-900 border-t border-stone-800 text-stone-300">
+    <footer className="bg-gradient-to-br from-[#07213D] via-[#0B2B4E] to-[#12385E] border-t-2 border-[#C89B3C]/70 text-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-12 py-16 lg:py-20">
         <div className="flex flex-col lg:flex-row lg:justify-between gap-12 lg:gap-16">
-          {/* Left Column: Strong PASzar Identity + CTA + Accurate Vector Icons */}
+          {/* Left Column: Official Kemenimipas + PASzar Identity + CTA + Icons */}
           <div className="max-w-sm">
-            <p
-              className="text-xl tracking-[0.3em] uppercase font-light text-white mb-1"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              {d.brand}
-            </p>
-            <p className="text-[10px] uppercase tracking-[0.22em] text-[#D4943A] font-normal mb-4">
+            <div className="flex items-center gap-3 mb-3">
+              <Image
+                src="/images/logos/kemenimipas-logo.png"
+                alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+                width={36}
+                height={36}
+                unoptimized
+                className="w-8 h-8 object-contain shrink-0"
+              />
+              <Image
+                src="/images/logos/pemasyarakatan-logo.svg"
+                alt="Logo Pemasyarakatan"
+                width={36}
+                height={36}
+                className="w-8 h-8 object-contain shrink-0"
+              />
+              <span className="h-6 w-px bg-white/35" aria-hidden="true" />
+              <p
+                className="text-xl tracking-[0.28em] uppercase font-light text-white"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {d.brand}
+              </p>
+            </div>
+            <p className="text-[10px] uppercase tracking-[0.22em] text-[#EEBF63] font-normal mb-4">
               {d.subtitle}
             </p>
-            <p className="text-sm text-stone-300 font-light leading-relaxed mb-6">
+            <p className="text-sm text-white/85 font-light leading-relaxed mb-6">
               {d.tagline}
             </p>
 
             <Link
               href="/katalog"
               onClick={(e) => handleLinkClick(e, "/katalog")}
-              className="inline-flex justify-center items-center gap-3 px-8 py-4 bg-transparent border border-white text-white text-[11px] uppercase tracking-[0.2em] font-normal hover:bg-white hover:text-black transition-all duration-300 rounded-none w-auto mb-8"
+              className="inline-flex justify-center items-center gap-3 px-8 py-4 bg-transparent border border-[#EEBF63] text-white text-[11px] uppercase tracking-[0.2em] font-normal hover:bg-[#EEBF63] hover:text-[#07213D] transition-all duration-300 rounded-none w-auto mb-8"
             >
               {d.cta}
             </Link>
 
-            <div className="flex items-center gap-5 text-stone-400">
+            <div className="flex items-center gap-5 text-white/80">
               {/* Instagram — Standard 24x24 Lucide Vector */}
               <a
                 href="https://www.instagram.com/lapaskupang"
@@ -144,7 +163,7 @@ export default function Footer() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-10 sm:gap-14 xl:gap-20">
             {/* Craft Collection */}
             <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-white font-normal mb-5">
+              <p className="text-xs uppercase tracking-[0.2em] text-[#EEBF63] font-normal mb-5">
                 {d.sections.shop.title}
               </p>
               <ul className="space-y-3">
@@ -153,7 +172,7 @@ export default function Footer() {
                     <Link
                       href={link.href}
                       onClick={(e) => handleLinkClick(e, link.href)}
-                      className="text-sm text-stone-400 hover:text-white font-light transition-colors duration-200"
+                      className="text-sm text-white/85 hover:text-[#EEBF63] font-light transition-colors duration-200"
                     >
                       {link.label}
                     </Link>
@@ -164,7 +183,7 @@ export default function Footer() {
 
             {/* About PASzar */}
             <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-white font-normal mb-5">
+              <p className="text-xs uppercase tracking-[0.2em] text-[#EEBF63] font-normal mb-5">
                 {d.sections.company.title}
               </p>
               <ul className="space-y-3">
@@ -172,7 +191,7 @@ export default function Footer() {
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className="text-sm text-stone-400 hover:text-white font-light transition-colors duration-200"
+                      className="text-sm text-white/85 hover:text-[#EEBF63] font-light transition-colors duration-200"
                     >
                       {link.label}
                     </Link>
@@ -183,7 +202,7 @@ export default function Footer() {
 
             {/* Cooperative Desk */}
             <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-white font-normal mb-5">
+              <p className="text-xs uppercase tracking-[0.2em] text-[#EEBF63] font-normal mb-5">
                 {d.sections.care.title}
               </p>
               <ul className="space-y-3">
@@ -191,7 +210,7 @@ export default function Footer() {
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className="text-sm text-stone-400 hover:text-white font-light transition-colors duration-200"
+                      className="text-sm text-white/85 hover:text-[#EEBF63] font-light transition-colors duration-200"
                     >
                       {link.label}
                     </Link>
@@ -204,12 +223,12 @@ export default function Footer() {
       </div>
 
       {/* Bottom Copyright Bar */}
-      <div className="border-t border-stone-800">
+      <div className="border-t border-white/15">
         <div className="max-w-7xl mx-auto px-6 lg:px-12 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-          <p className="text-[11px] text-stone-400 font-light tracking-wide">
+          <p className="text-[11px] text-white/85 font-light tracking-wide">
             {d.copyright(year)}
           </p>
-          <p className="text-[11px] text-stone-400 font-light">{d.rights}</p>
+          <p className="text-[11px] text-[#EEBF63] font-light">{d.rights}</p>
         </div>
       </div>
     </footer>

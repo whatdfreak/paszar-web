@@ -10,6 +10,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useAdminI18n } from "@/lib/admin-i18n";
@@ -22,7 +23,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
-  Building,
   Settings,
 } from "lucide-react";
 
@@ -176,9 +176,14 @@ function SidebarContent({
               className="relative w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 transition-colors"
               aria-label="Buka sidebar"
             >
-              <div className="absolute flex items-center justify-center w-8 h-8 rounded-lg bg-[#0B1C30] text-white transition-opacity duration-200 group-hover/toggle:opacity-0">
-                <Building size={16} strokeWidth={2} />
-              </div>
+              <Image
+                src="/images/logos/kemenimipas-logo.png"
+                alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+                width={32}
+                height={32}
+                unoptimized
+                className="absolute w-8 h-8 object-contain transition-opacity duration-200 group-hover/toggle:opacity-0"
+              />
               <PanelLeftOpen
                 size={20}
                 strokeWidth={2}
@@ -196,11 +201,19 @@ function SidebarContent({
           }`}
         >
           <div className="flex items-center gap-2 flex-1">
-            <div className="flex items-center justify-center w-7 h-7 rounded-md bg-[#0B1C30] text-white">
-              <Building size={14} strokeWidth={2.5} />
-            </div>
-            <span className="text-[15px] font-bold text-slate-900 tracking-tight leading-none whitespace-nowrap">
-              PASzar
+            <Image
+              src="/images/logos/kemenimipas-logo.png"
+              alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+              width={28}
+              height={28}
+              unoptimized
+              className="w-7 h-7 object-contain shrink-0"
+            />
+            <span
+              className="text-base tracking-[0.24em] uppercase font-normal text-slate-900 leading-none whitespace-nowrap"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              PASZAR
             </span>
           </div>
           

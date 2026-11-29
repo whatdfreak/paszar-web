@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Outer Navy Shield Ring -->
+  <circle cx="60" cy="60" r="56" fill="#07213D" stroke="#C89B3C" stroke-width="3.5" />
+  <circle cx="60" cy="60" r="49" stroke="#EEBF63" stroke-width="1" stroke-dasharray="3 2" />
+  <!-- Inner Slate-Blue Crest -->
+  <path d="M60 18L94 31V60C94 82 79 98 60 105C41 98 26 82 26 60V31L60 18Z" fill="#1B4965" stroke="#EEBF63" stroke-width="2" />
+  <!-- Pengayoman / Pemasyarakatan Balance & Tree -->
+  <path d="M60 32V84" stroke="#EEBF63" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M39 49H81" stroke="#EEBF63" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M39 49L33 65H45L39 49Z" stroke="#E2E8F0" stroke-width="1.8" fill="#07213D" />
+  <path d="M81 49L75 65H87L81 49Z" stroke="#E2E8F0" stroke-width="1.8" fill="#07213D" />
+  <!-- Guidance Canopy Arcs -->
+  <path d="M46 77C51 71 69 71 74 77" stroke="#EEBF63" stroke-width="2" stroke-linecap="round" />
+  <path d="M51 83C55 79 65 79 69 83" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round" />
+  <!-- Five-Point Star at Apex -->
+  <polygon points="60,22 62.5,27.2 68.2,28 64,32 65,37.6 60,34.9 55,37.6 56,32 51.8,28 57.5,27.2" fill="#EEBF63" />
+</svg>

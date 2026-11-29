@@ -836,13 +836,18 @@ export default function Overview({
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <a
-                href="#overview-orders"
-                onClick={() => setOrderTab("queue")}
-                className="text-xs font-semibold text-orange-600 hover:text-orange-700"
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderTab("queue");
+                  document
+                    .getElementById("overview-orders")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className="text-xs font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
               >
                 {t.overview.processHere}
-              </a>
+              </button>
               <span className="text-slate-300">|</span>
               <Link
                 href="/dashboard/pesanan"

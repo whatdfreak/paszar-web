@@ -7,6 +7,12 @@ export const CreateCategorySchema = z.object({
     .trim()
     .min(2, "Nama kategori minimal 2 karakter.")
     .max(80, "Nama kategori maksimal 80 karakter."),
+  nameEn: z
+    .string()
+    .trim()
+    .max(80, "Nama kategori (EN) maksimal 80 karakter.")
+    .optional()
+    .nullable(),
   description: z
     .string()
     .trim()

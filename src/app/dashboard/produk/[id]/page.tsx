@@ -27,6 +27,7 @@ async function getProductById(id: string) {
     select: {
       id: true,
       name: true,
+      nameEn: true,
       description: true,
       story: true,
       price: true,

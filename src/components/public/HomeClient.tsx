@@ -11,6 +11,8 @@ import HeroImageFader from "@/components/public/HeroImageFader";
 import FeaturedCarousel from "@/components/public/FeaturedCarousel";
 import AnimatedSection from "@/components/public/AnimatedSection";
 import GuidanceScrollSection from "@/components/public/GuidanceScrollSection";
+import { TENUN_SUMBA_DARK_BG } from "@/components/public/TenunSumbaPattern";
+import DolaKolaBadge from "@/components/public/DolaKolaBadge";
 import type { ProductCardData } from "@/components/public/ProductCard";
 
 // Trust bar icons matching the 4 factual pillars
@@ -21,32 +23,19 @@ const TRUST_ICONS = [
   "M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z",
 ];
 
-// Motif Tenun Ikat Kaif / Belah Ketupat NTT (zero external file & DB overhead)
-const TENUN_PATTERN_SVG = `url("data:image/svg+xml,%3Csvg width='56' height='56' viewBox='0 0 56 56' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23BA7517' stroke-width='1'%3E%3Cpath d='M28 4L52 28L28 52L4 28Z'/%3E%3Cpath d='M28 13L43 28L28 43L13 28Z'/%3E%3Cpath d='M0 0L14 14M56 0L42 14M0 56L14 42M56 56L42 42'/%3E%3Cpath d='M28 0V8M28 48V56M0 28H8M48 28H56'/%3E%3C/g%3E%3Crect x='26' y='26' width='4' height='4' transform='rotate(45 28 28)' fill='%23D4943A'/%3E%3C/svg%3E")`;
-
 type PartnerCode = "imipas" | "lapas" | "rutan" | "koperasi";
 
 function PartnerEmblem({ code }: { code: PartnerCode }) {
-  // Heraldic SVG Institutional Seals with subtle Gold + Stone details
   if (code === "imipas") {
     return (
-      <svg className="w-12 h-12" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-        <path
-          d="M32 6L52 13V30C52 43 43.5 52.5 32 57C20.5 52.5 12 43 12 30V13L32 6Z"
-          stroke="#292524"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M32 10L48 15.8V30C48 40.5 41 48.2 32 52C23 48.2 16 40.5 16 30V15.8L32 10Z"
-          stroke="#BA7517"
-          strokeWidth="1"
-        />
-        {/* Pohon Pengayoman / Balance Scales */}
-        <path d="M32 18V45M21 26H43" stroke="#1C1917" strokeWidth="1.5" />
-        <path d="M21 26L17.5 34.5H24.5L21 26ZM43 26L39.5 34.5H46.5L43 26Z" stroke="#BA7517" strokeWidth="1.3" />
-        <path d="M25 42C28 39 36 39 39 42" stroke="#1C1917" strokeWidth="1.4" />
-        <polygon points="32,12.5 33.4,15.4 36.6,15.8 34.2,18 34.8,21 32,19.5 29.2,21 29.8,18 27.4,15.8 30.6,15.4" fill="#BA7517" />
-      </svg>
+      <Image
+        src="/images/logos/kemenimipas-logo.png"
+        alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+        width={56}
+        height={56}
+        unoptimized
+        className="w-14 h-14 object-contain"
+      />
     );
   }
 
@@ -90,9 +79,13 @@ function PartnerEmblem({ code }: { code: PartnerCode }) {
 
 interface HomeClientProps {
   products: ProductCardData[];
+  isLoadingPreview?: boolean;
 }
 
-export default function HomeClient({ products }: HomeClientProps) {
+export default function HomeClient({
+  products,
+  isLoadingPreview = false,
+}: HomeClientProps) {
   const d = useDictionary().page;
   const heroLines = d.hero.title.split("\n");
 
@@ -151,14 +144,14 @@ export default function HomeClient({ products }: HomeClientProps) {
       </section>
 
       {/* ===== ARTISANS ===== */}
-      <section id="artisans" className="bg-stone-50 py-12 md:py-16 lg:py-20">
+      <section id="artisans" className="bg-white py-12 md:py-16 lg:py-20">
         <AnimatedSection className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="max-w-xl mb-12 md:mb-16">
-            <p className="text-[11px] uppercase tracking-[0.3em] text-stone-400 font-normal mb-4">
+            <p className="text-[11px] uppercase tracking-[0.3em] text-[#C89B3C] font-normal mb-4">
               {d.artisans.eyebrow}
             </p>
             <h2
-              className="text-3xl lg:text-[42px] font-light text-stone-900 leading-tight"
+              className="text-3xl lg:text-[42px] font-light text-[#07213D] leading-tight"
               style={{ fontFamily: "var(--font-display)" }}
             >
               {d.artisans.title}
@@ -168,7 +161,7 @@ export default function HomeClient({ products }: HomeClientProps) {
           <div className="flex overflow-x-auto snap-x snap-mandatory gap-6 md:grid md:grid-cols-3 md:overflow-visible scrollbar-hide pb-6 md:pb-0 -mx-6 px-6 scroll-px-6 md:mx-0 md:px-0">
             {d.artisans.categories.map((item) => (
               <div key={item.title} className="min-w-[80vw] snap-center md:min-w-0 md:w-auto">
-                <div className="relative aspect-square md:aspect-[4/5] bg-stone-100 overflow-hidden mb-6">
+                <div className="relative aspect-square md:aspect-[4/5] bg-[#F7F9FC] overflow-hidden mb-6">
                   <Image
                     src={item.image}
                     alt={item.title}
@@ -177,26 +170,26 @@ export default function HomeClient({ products }: HomeClientProps) {
                     sizes="(max-width: 768px) 80vw, 33vw"
                   />
                 </div>
-                <h3 className="text-sm font-normal text-stone-900 uppercase tracking-[0.15em] mb-2">
+                <h3 className="text-sm font-normal text-[#07213D] uppercase tracking-[0.15em] mb-2">
                   {item.title}
                 </h3>
-                <p className="text-sm text-stone-500 font-light leading-relaxed">{item.desc}</p>
+                <p className="text-sm text-[#07213D]/75 font-light leading-relaxed">{item.desc}</p>
               </div>
             ))}
           </div>
         </AnimatedSection>
       </section>
 
-      {/* ===== FEATURED PRODUCTS ===== */}
-      <section className="bg-white py-12 md:py-16 lg:py-20">
-        <AnimatedSection className="max-w-7xl mx-auto px-6 lg:px-8" delay={100}>
+      {/* ===== FEATURED PRODUCTS (Consistent Alternating Stone-50 Surface) ===== */}
+      <section className="relative bg-stone-50 py-12 md:py-16 lg:py-20 border-t border-stone-200/70 overflow-hidden">
+        <AnimatedSection className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8" delay={100}>
           <div className="flex items-end justify-between mb-10 md:mb-14">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.3em] text-stone-400 font-normal mb-4">
+              <p className="text-[11px] uppercase tracking-[0.3em] text-[#C89B3C] font-normal mb-4">
                 {d.featured.eyebrow}
               </p>
               <h2
-                className="text-3xl lg:text-[42px] font-light text-stone-900 leading-tight"
+                className="text-3xl lg:text-[42px] font-light text-[#07213D] leading-tight"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 {d.featured.title}
@@ -204,7 +197,7 @@ export default function HomeClient({ products }: HomeClientProps) {
             </div>
             <Link
               href="/katalog"
-              className="hidden sm:inline-flex items-center gap-2.5 px-5 py-2.5 border border-stone-900 bg-transparent text-stone-900 text-[11px] tracking-[0.2em] uppercase font-normal hover:bg-stone-900 hover:text-white transition-all duration-300 rounded-none"
+              className="hidden sm:inline-flex items-center gap-2.5 px-5 py-2.5 border border-stone-300 bg-transparent text-stone-900 text-[11px] tracking-[0.2em] uppercase font-normal hover:bg-stone-900 hover:text-white hover:border-stone-900 transition-all duration-300 rounded-none"
             >
               {d.featured.viewAll}
               <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
@@ -213,7 +206,9 @@ export default function HomeClient({ products }: HomeClientProps) {
             </Link>
           </div>
 
-          {products.length > 0 ? (
+          {isLoadingPreview ? (
+            <div className="py-16" aria-hidden="true" />
+          ) : products.length > 0 ? (
             <FeaturedCarousel products={products} />
           ) : (
             <div className="text-center py-20 border border-stone-100">
@@ -225,7 +220,7 @@ export default function HomeClient({ products }: HomeClientProps) {
           <div className="text-center mt-6 sm:hidden">
             <Link
               href="/katalog"
-              className="inline-flex items-center justify-center px-6 py-3 border border-stone-900 bg-transparent text-stone-900 text-[11px] tracking-[0.2em] uppercase font-normal hover:bg-stone-900 hover:text-white transition-all duration-300 rounded-none"
+              className="inline-flex items-center justify-center px-6 py-3 border border-stone-300 bg-transparent text-stone-900 text-[11px] tracking-[0.2em] uppercase font-normal hover:bg-stone-900 hover:text-white hover:border-stone-900 transition-all duration-300 rounded-none"
             >
               {d.featured.viewAllMobile}
             </Link>
@@ -233,74 +228,74 @@ export default function HomeClient({ products }: HomeClientProps) {
         </AnimatedSection>
       </section>
 
-      {/* ===== TRUST BAR (NTT Tenun Ikat Kaif Motif Divider) ===== */}
-      <section className="relative py-14 lg:py-16 bg-stone-950 border-y border-[#BA7517]/35 overflow-hidden">
+      {/* ===== TRUST BAR (Modern Kemenimipas Navy Gradient + Tenun Sumba) ===== */}
+      <section className="relative py-14 lg:py-16 bg-gradient-to-r from-[#07213D] via-[#0D2E52] to-[#1B4965] border-y border-[#C89B3C]/50 overflow-hidden">
         <div
           aria-hidden="true"
-          className="absolute inset-0 opacity-[0.14] pointer-events-none"
-          style={{ backgroundImage: TENUN_PATTERN_SVG }}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-stone-950/60 via-transparent to-stone-950/60 pointer-events-none"
+          className="absolute inset-0 opacity-[0.12] pointer-events-none"
+          style={{ backgroundImage: TENUN_SUMBA_DARK_BG }}
         />
 
         <AnimatedSection className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-6">
             {d.trust.map((item, i) => (
               <div key={item.title} className="text-center lg:text-left">
-                <div className="flex justify-center lg:justify-start text-[#D4943A] mb-3">
+                <div className="flex justify-center lg:justify-start text-[#EEBF63] mb-3">
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d={TRUST_ICONS[i]} />
                   </svg>
                 </div>
                 <p className="text-sm font-normal text-white tracking-wide mb-1">{item.title}</p>
-                <p className="text-[12px] text-stone-300 font-light leading-relaxed">{item.desc}</p>
+                <p className="text-[12px] text-white/85 font-light leading-relaxed">{item.desc}</p>
               </div>
             ))}
           </div>
         </AnimatedSection>
       </section>
 
-      {/* ===== GUIDANCE / PEMBINAAN (NOESA-STYLE SINGLE LAYER STICKY / MOBILE SWIPE) ===== */}
+      {/* ===== GUIDANCE / PEMBINAAN ===== */}
       <GuidanceScrollSection slides={d.about.slides} />
 
-      {/* ===== OFFICIAL PARTNERS (STONE-50 CONTRASTING WITH WHITE GUIDANCE & WHITE FOOTER) ===== */}
-      <section id="partners" className="bg-stone-50 py-14 lg:py-16 border-t border-stone-200">
+      {/* ===== OFFICIAL PARTNERS + MASKOT DOLA & KOLA ===== */}
+      <section id="partners" className="bg-stone-50 py-14 lg:py-16 border-t border-stone-200/70">
         <AnimatedSection className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="text-center max-w-xl mx-auto mb-12">
-            <p className="text-[10px] uppercase tracking-[0.3em] text-stone-400 font-normal mb-3">
+            <p className="text-[10px] uppercase tracking-[0.3em] text-[#C89B3C] font-normal mb-3">
               {d.partners.eyebrow}
             </p>
             <h2
-              className="text-2xl sm:text-3xl font-light text-stone-900 leading-tight"
+              className="text-2xl sm:text-3xl font-light text-[#07213D] leading-tight"
               style={{ fontFamily: "var(--font-display)" }}
             >
               {d.partners.title}
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-stone-200 border-y border-stone-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-stone-200 border-y border-stone-200 bg-white">
             {d.partners.items.map((partner) => (
               <div
                 key={partner.code}
-                className="px-6 py-8 flex flex-col items-center text-center group transition-colors duration-300 hover:bg-white"
+                className="px-6 py-8 flex flex-col items-center text-center group transition-colors duration-300 hover:bg-stone-50/70"
               >
                 <div className="w-16 h-16 flex items-center justify-center mb-4">
                   <PartnerEmblem code={partner.code} />
                 </div>
-                <p className="text-xs font-medium text-stone-900 tracking-[0.08em] uppercase leading-snug mb-1.5">
+                <p className="text-xs font-medium text-[#07213D] tracking-[0.08em] uppercase leading-snug mb-1.5">
                   {partner.name}
                 </p>
-                <p className="text-[12px] text-stone-500 font-light leading-relaxed max-w-[22ch]">
+                <p className="text-[12px] text-[#07213D]/70 font-light leading-relaxed max-w-[22ch]">
                   {partner.role}
                 </p>
               </div>
             ))}
           </div>
 
+          <div className="max-w-lg mx-auto mt-10">
+            <DolaKolaBadge variant="light" />
+          </div>
+
           <div className="text-center mt-8">
-            <span className="text-[11px] text-stone-400 font-light tracking-[0.2em] uppercase">
+            <span className="text-[11px] text-[#07213D]/60 font-light tracking-[0.2em] uppercase">
               {d.partners.hashtag}
             </span>
           </div>

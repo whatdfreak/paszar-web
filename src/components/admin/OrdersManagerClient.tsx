@@ -2,7 +2,17 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { updateOrderStatus } from "@/actions/order.actions";
+import {
+  updateOrderStatus,
+  updateOrderPaymentStatus,
+  type OrderTrackingLogDTO,
+} from "@/actions/order.actions";
+import { uploadProductImage } from "@/actions/product.actions";
+import {
+  getPaymentMethodLabel,
+  getPaymentStatusLabel,
+  PAYMENT_STATUS_LIST,
+} from "@/lib/payment-methods";
 import { AdminTopBar } from "@/components/admin/AdminTopBar";
 import { AdminSelect } from "@/components/admin/AdminSelect";
 import { TableCheckbox } from "@/components/admin/TableCheckbox";
@@ -30,6 +40,11 @@ import {
   ChevronsRight,
   Eye,
   Loader2,
+  ExternalLink,
+  History,
+  CreditCard,
+  UploadCloud,
+  Trash2,
 } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────
@@ -59,11 +74,18 @@ export interface OrderRow {
   customerCity: string;
   customerProvince: string;
   customerPostalCode: string;
+  paymentMethod: string | null;
+  paymentStatus: string;
+  paymentProofUrl: string | null;
+  customerLatitude: number | null;
+  customerLongitude: number | null;
+  locationNote: string | null;
   notes: string | null;
   totalAmount: number;
   status: OrderStatus;
   createdAt: string;
   items: OrderItemRow[];
+  trackingLogs: OrderTrackingLogDTO[];
 }
 
 type ViewMode = "table" | "grid";
@@ -179,6 +201,24 @@ function StatusBadge({
   );
 }
 
+function PaymentStatusBadge({ status }: { status: string }) {
+  const cls =
+    status === "PAID"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : status === "AWAITING_VERIFICATION"
+      ? "bg-sky-50 text-sky-700 border-sky-200"
+      : status === "REFUNDED"
+      ? "bg-slate-100 text-slate-600 border-slate-200"
+      : "bg-amber-50 text-amber-700 border-amber-200";
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${cls}`}
+    >
+      {getPaymentStatusLabel(status)}
+    </span>
+  );
+}
+
 // ── Inline Status Updater ─────────────────────────────────────
 
 function StatusUpdater({
@@ -238,14 +278,82 @@ function OrderDetailModal({
   order,
   onClose,
   onStatusUpdated,
+  onPaymentUpdated,
   onError,
 }: {
   order: OrderRow;
   onClose: () => void;
   onStatusUpdated: (id: string, newStatus: OrderStatus) => void;
+  onPaymentUpdated: (
+    id: string,
+    newPaymentStatus: string,
+    paymentProofUrl: string | null,
+    log: OrderTrackingLogDTO
+  ) => void;
   onError: (msg: string) => void;
 }) {
   const { t } = useAdminI18n();
+  const [selectedPayment, setSelectedPayment] = useState(order.paymentStatus);
+  const [paymentProofUrl, setPaymentProofUrl] = useState<string | null>(
+    order.paymentProofUrl ?? null
+  );
+  const [isUploadingProof, setIsUploadingProof] = useState(false);
+  const proofInputRef = useRef<HTMLInputElement>(null);
+  const [isUpdatingPay, startPayTransition] = useTransition();
+
+  const handleProofUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      onError("Format bukti pembayaran harus JPG, PNG, atau WebP.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      onError("Ukuran gambar bukti pembayaran maksimal 2 MB.");
+      return;
+    }
+    setIsUploadingProof(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await uploadProductImage(fd);
+      if (res.success) {
+        setPaymentProofUrl(res.data.url);
+      } else {
+        onError(res.error);
+      }
+    } catch {
+      onError("Gagal mengunggah gambar bukti pembayaran.");
+    } finally {
+      setIsUploadingProof(false);
+    }
+  };
+
+  const handleSavePayment = () => {
+    startPayTransition(async () => {
+      const res = await updateOrderPaymentStatus(
+        order.id,
+        selectedPayment,
+        paymentProofUrl
+      );
+      if (res.success) {
+        onPaymentUpdated(
+          order.id,
+          res.data.paymentStatus,
+          res.data.paymentProofUrl,
+          res.data.log
+        );
+      } else {
+        onError(res.error);
+      }
+    });
+  };
+
+  const hasCoords =
+    typeof order.customerLatitude === "number" &&
+    typeof order.customerLongitude === "number";
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
@@ -256,7 +364,7 @@ function OrderDetailModal({
       <div className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white flex items-center justify-between px-6 py-4 border-b border-slate-100 z-10">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-sm font-bold text-slate-900">
                 {order.orderCode}
               </span>
@@ -264,9 +372,11 @@ function OrderDetailModal({
                 status={order.status}
                 label={t.statuses[order.status]}
               />
+              <PaymentStatusBadge status={order.paymentStatus} />
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Dibuat {formatDate(order.createdAt)}
+              Dibuat {formatDate(order.createdAt)} ·{" "}
+              {getPaymentMethodLabel(order.paymentMethod)}
             </p>
           </div>
           <button
@@ -279,7 +389,7 @@ function OrderDetailModal({
         </div>
 
         <div className="p-6 space-y-5">
-          {/* Status */}
+          {/* Status Pesanan */}
           <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-3.5">
             <span className="text-xs font-semibold text-slate-700">
               {t.orders.modalChangeStatus}
@@ -293,10 +403,101 @@ function OrderDetailModal({
             />
           </div>
 
-          {/* Data Pelanggan */}
+          {/* Verifikasi Status Pembayaran */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <CreditCard className="w-3.5 h-3.5 text-slate-500" />
+                <span>Pembayaran ({getPaymentMethodLabel(order.paymentMethod)})</span>
+              </span>
+              <AdminSelect
+                value={selectedPayment}
+                disabled={isUpdatingPay}
+                ariaLabel="Status pembayaran"
+                menuClassName="w-48"
+                onChange={(val) => setSelectedPayment(val)}
+                options={PAYMENT_STATUS_LIST.map((p) => ({
+                  value: p.code,
+                  label: p.label,
+                }))}
+              />
+            </div>
+            <input
+              ref={proofInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => void handleProofUpload(e)}
+              className="hidden"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              {paymentProofUrl ? (
+                <div className="flex items-center gap-2.5 flex-1 min-w-[200px] bg-white border border-slate-200 rounded-lg p-1.5">
+                  <a
+                    href={paymentProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block shrink-0 border border-slate-200 rounded overflow-hidden"
+                  >
+                    <img
+                      src={paymentProofUrl}
+                      alt="Bukti Pembayaran"
+                      className="w-10 h-10 object-cover"
+                    />
+                  </a>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-medium text-slate-700 truncate">
+                      Bukti pembayaran terlampir
+                    </p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <button
+                        type="button"
+                        disabled={isUploadingProof}
+                        onClick={() => proofInputRef.current?.click()}
+                        className="text-[10px] font-semibold text-[#0B1C30] hover:underline cursor-pointer"
+                      >
+                        Ganti Foto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentProofUrl(null)}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        <Trash2 className="w-2.5 h-2.5" /> Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isUploadingProof}
+                  onClick={() => proofInputRef.current?.click()}
+                  className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-dashed border-slate-300 hover:border-slate-400 bg-white text-[11px] font-medium text-slate-600 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-slate-400" />
+                  <span>
+                    {isUploadingProof
+                      ? "Mengunggah bukti..."
+                      : "Upload Bukti Pembayaran (JPG/PNG/WebP)"}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={isUpdatingPay || isUploadingProof}
+                onClick={handleSavePayment}
+                className="h-9 px-3.5 rounded-lg bg-[#0B1C30] hover:bg-[#132944] text-white text-[11px] font-semibold transition-colors disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                {isUpdatingPay ? "Menyimpan..." : "Simpan Pembayaran"}
+              </button>
+            </div>
+          </div>
+
+          {/* Data Pelanggan & Titik Koordinat */}
           <div className="space-y-2.5">
             <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Data Pelanggan & Pengiriman
+              Data Pelanggan, Lokasi & Koordinat
             </p>
             <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4 space-y-2 text-xs">
               <div className="flex items-center gap-2 text-slate-800 font-semibold">
@@ -309,10 +510,33 @@ function OrderDetailModal({
               </div>
               <div className="flex items-start gap-2 text-slate-600">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                <span>
-                  {order.customerAddress}, {order.customerCity},{" "}
-                  {order.customerProvince} {order.customerPostalCode}
-                </span>
+                <div className="space-y-1">
+                  <p>
+                    {order.customerAddress}, {order.customerCity},{" "}
+                    {order.customerProvince} {order.customerPostalCode}
+                  </p>
+                  {order.locationNote && (
+                    <p className="text-[11px] text-slate-700 font-medium">
+                      Patokan: {order.locationNote}
+                    </p>
+                  )}
+                  {hasCoords && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {order.customerLatitude}, {order.customerLongitude}
+                      </span>
+                      <a
+                        href={`https://www.google.com/maps?q=${order.customerLatitude},${order.customerLongitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                      >
+                        <span>Buka di Google Maps</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  )}
+                </div>
               </div>
               {order.notes && (
                 <div className="flex items-start gap-2 text-slate-600 pt-1.5 border-t border-slate-200">
@@ -353,6 +577,45 @@ function OrderDetailModal({
                   {formatRupiah(order.totalAmount)}
                 </span>
               </div>
+            </div>
+          </div>
+
+          {/* Riwayat Ticket Tracking */}
+          <div className="space-y-2.5">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              <History className="w-3.5 h-3.5" />
+              <span>Riwayat Tracking Tiket ({order.trackingLogs.length})</span>
+            </p>
+            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
+              {order.trackingLogs.length > 0 ? (
+                order.trackingLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="pl-3 border-l-2 border-slate-300 space-y-0.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {log.title}
+                      </span>
+                      <span className="text-[10px] text-slate-400 shrink-0">
+                        {formatDate(log.createdAt)}
+                      </span>
+                    </div>
+                    {log.description && (
+                      <p className="text-[11px] text-slate-600">
+                        {log.description}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wider">
+                      Aktor: {log.actor}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-slate-400">
+                  Belum ada log tracking tercatat.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -500,15 +763,73 @@ export default function OrdersManagerClient({
   };
 
   const handleStatusUpdated = (id: string, newStatus: OrderStatus) => {
+    const newLog: OrderTrackingLogDTO = {
+      id: `local-${Date.now()}`,
+      status: newStatus,
+      paymentStatus: null,
+      title: `Status: ${STATUS_CONFIG[newStatus].label}`,
+      description: `Admin memperbarui status pesanan ke "${STATUS_CONFIG[newStatus].label}".`,
+      actor: "ADMIN",
+      createdAt: new Date().toISOString(),
+    };
     setOrders((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, status: newStatus } : o))
+      prev.map((o) =>
+        o.id === id
+          ? { ...o, status: newStatus, trackingLogs: [...o.trackingLogs, newLog] }
+          : o
+      )
     );
     if (detailOrder?.id === id) {
-      setDetailOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
+      setDetailOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: newStatus,
+              trackingLogs: [...prev.trackingLogs, newLog],
+            }
+          : null
+      );
     }
     setFeedback({
       type: "success",
       message: `Status pesanan diperbarui ke "${STATUS_CONFIG[newStatus].label}".`,
+    });
+    router.refresh();
+  };
+
+  const handlePaymentUpdated = (
+    id: string,
+    newPaymentStatus: string,
+    newPaymentProofUrl: string | null,
+    log: OrderTrackingLogDTO
+  ) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              paymentStatus: newPaymentStatus,
+              paymentProofUrl: newPaymentProofUrl,
+              trackingLogs: [...o.trackingLogs, log],
+            }
+          : o
+      )
+    );
+    if (detailOrder?.id === id) {
+      setDetailOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              paymentStatus: newPaymentStatus,
+              paymentProofUrl: newPaymentProofUrl,
+              trackingLogs: [...prev.trackingLogs, log],
+            }
+          : null
+      );
+    }
+    setFeedback({
+      type: "success",
+      message: `Status pembayaran diperbarui ke "${getPaymentStatusLabel(newPaymentStatus)}".`,
     });
     router.refresh();
   };
@@ -1003,7 +1324,13 @@ export default function OrdersManagerClient({
                           </td>
 
                           <td className="px-3 py-2.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                            {formatRupiah(order.totalAmount)}
+                            <p>{formatRupiah(order.totalAmount)}</p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] font-medium text-slate-500">
+                                {getPaymentMethodLabel(order.paymentMethod)}
+                              </span>
+                              <PaymentStatusBadge status={order.paymentStatus} />
+                            </div>
                           </td>
 
                           <td className="px-3 py-2.5 whitespace-nowrap">
@@ -1262,9 +1589,11 @@ export default function OrdersManagerClient({
 
       {detailOrder && (
         <OrderDetailModal
+          key={detailOrder.id}
           order={detailOrder}
           onClose={() => setDetailOrder(null)}
           onStatusUpdated={handleStatusUpdated}
+          onPaymentUpdated={handlePaymentUpdated}
           onError={(msg) => setFeedback({ type: "error", message: msg })}
         />
       )}

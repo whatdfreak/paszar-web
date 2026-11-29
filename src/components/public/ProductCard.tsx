@@ -8,16 +8,20 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useCartStore } from "@/stores/cartStore";
+import { useEffectiveLang } from "@/components/public/LangHydrator";
+import { translateCategoryName } from "@/lib/category-i18n";
 
 export interface ProductCardData {
   id: string;
   name: string;
+  nameEn?: string | null;
   slug: string;
   price: number;    // Rupiah penuh (Int)
   image: string;    // URL gambar utama
   galleryEnabled?: boolean;
   images?: string[];
   category: string; // Nama kategori (untuk label brand)
+  categoryEn?: string | null;
   externalUrl?: string | null; // Link pembelian website asal (opsional)
 }
 
@@ -79,6 +83,7 @@ function formatRupiah(amount: number): string {
 export default function ProductCard({ product }: ProductCardProps) {
   const addItem = useCartStore((s) => s.addItem);
   const openCart = useCartStore((s) => s.openCart);
+  const lang = useEffectiveLang();
 
   const cardImages = Array.from(
     new Set([
@@ -136,9 +141,16 @@ export default function ProductCard({ product }: ProductCardProps) {
       ? product.externalUrl.trim()
       : null;
 
+  const displayName =
+    lang === "en" && product.nameEn?.trim() ? product.nameEn : product.name;
+  const displayCategory =
+    lang === "en" && product.categoryEn?.trim()
+      ? product.categoryEn
+      : translateCategoryName(product.category, lang);
+
   const quickLabel = safeExternalUrl
-    ? `Beli ${product.name} di website asal`
-    : `Tambah ${product.name} ke keranjang`;
+    ? `Beli ${displayName} di website asal`
+    : `Tambah ${displayName} ke keranjang`;
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -153,6 +165,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       price: product.price,
       image: product.image,
       slug: product.slug,
+      category: product.category,
     });
     openCart();
   };
@@ -224,10 +237,10 @@ export default function ProductCard({ product }: ProductCardProps) {
         <Link href={`/produk/${product.slug}`} className="block pr-10 md:pr-0">
           <div className="space-y-1">
             <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400 font-normal">
-              {product.category}
+              {displayCategory}
             </p>
             <h3 className="text-sm font-normal text-stone-900 leading-snug line-clamp-2">
-              {product.name}
+              {displayName}
             </h3>
             <p className="text-sm font-light text-stone-600 pt-0.5">
               {formatRupiah(product.price)}

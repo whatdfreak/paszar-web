@@ -26,25 +26,28 @@ async function getFeaturedProducts(): Promise<ProductCardData[]> {
     select: {
       id: true,
       name: true,
+      nameEn: true,
       slug: true,
       price: true,
       image: true,
       galleryEnabled: true,
       images: true,
       externalUrl: true,
-      category: { select: { name: true } },
+      category: { select: { name: true, nameEn: true } },
     },
   });
 
   return products.map((p) => ({
     id: p.id,
     name: p.name,
+    nameEn: p.nameEn,
     slug: p.slug,
     price: p.price,
     image: p.image,
     galleryEnabled: p.galleryEnabled,
     images: p.images,
     category: p.category.name,
+    categoryEn: p.category.nameEn,
     externalUrl: p.externalUrl,
   }));
 }

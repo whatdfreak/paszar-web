@@ -3,13 +3,24 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { CheckoutSchema } from "@/validations/order.schema";
 import { generateWhatsAppUrl } from "@/lib/whatsapp";
+import {
+  getPaymentMethodLabel,
+  isOversizedProduct,
+  isPickupPaymentMethod,
+} from "@/lib/payment-methods";
 
 // ── In-memory idempotency store (MVP — sufficient for low-traffic) ─────────
-// Key: idempotencyKey string  |  Value: { orderCode, waUrl, timestamp }
+// Key: idempotencyKey string  |  Value: { orderCode, paymentMethod, totalAmount, waUrl, timestamp }
 // TTL: 10 minutes — cukup mencegah double-submit satu sesi checkout
 const idempotencyCache = new Map<
   string,
-  { orderCode: string; waUrl: string; timestamp: number }
+  {
+    orderCode: string;
+    paymentMethod: string;
+    totalAmount: number;
+    waUrl: string;
+    timestamp: number;
+  }
 >();
 const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000; // 10 menit
 
@@ -22,11 +33,31 @@ function pruneIdempotencyCache() {
   }
 }
 
-// ── Cryptographic Order Code Generator ────────────────────────────────────
-function generateOrderCode(): string {
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, ""); // YYYYMMDD
-  const random = randomBytes(3).toString("hex").toUpperCase(); // 6 hex chars
-  return `PZ-${date}-${random}`;
+// ── Cryptographic Anonymous Order Code Generator ──────────────────────────
+// Format ringkas & anonim: PZ-YYMM{M}-XXXXX (contoh: PZ-2611T-K7M9Q)
+// - YYMM : tahun & bulan tanpa mengekspos tanggal pasti atau nomor urut
+// - M    : channel pembayaran (T = Transfer Bank, Q = QRIS, C = Cash)
+// - XXXXX: 5 karakter acak kriptografis tanpa huruf/angka ambigu (0/O/1/I)
+const TICKET_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+function getPaymentTag(paymentMethod?: string | null): string {
+  if (!paymentMethod) return "T";
+  if (paymentMethod.startsWith("QRIS")) return "Q";
+  if (paymentMethod.startsWith("CASH")) return "C";
+  return "T";
+}
+
+function generateOrderCode(paymentMethod?: string | null): string {
+  const now = new Date();
+  const yy = String(now.getUTCFullYear()).slice(-2);
+  const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const tag = getPaymentTag(paymentMethod);
+  const bytes = randomBytes(5);
+  let suffix = "";
+  for (let i = 0; i < 5; i++) {
+    suffix += TICKET_ALPHABET[bytes[i] % TICKET_ALPHABET.length];
+  }
+  return `PZ-${yy}${mm}${tag}-${suffix}`;
 }
 
 // ── POST /api/orders ───────────────────────────────────────────────────────
@@ -66,6 +97,10 @@ export async function POST(request: NextRequest) {
       customerCity,
       customerProvince,
       customerPostalCode,
+      paymentMethod,
+      customerLatitude,
+      customerLongitude,
+      locationNote,
       notes,
       _honeypot,
       items,
@@ -88,6 +123,8 @@ export async function POST(request: NextRequest) {
           {
             success: true,
             orderCode: cached.orderCode,
+            paymentMethod: cached.paymentMethod,
+            totalAmount: cached.totalAmount,
             waUrl: cached.waUrl,
           },
           { status: 200 }
@@ -111,7 +148,13 @@ export async function POST(request: NextRequest) {
           id: { in: productIds },
           isActive: true,
         },
-        select: { id: true, name: true, price: true, stock: true },
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          stock: true,
+          category: { select: { name: true } },
+        },
       }),
       prisma.storeSetting.findUnique({
         where: { id: "default" },
@@ -156,23 +199,46 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const hasOversizedItem = dbProducts.some((p) =>
+      isOversizedProduct(p.name, p.category.name)
+    );
+    if (hasOversizedItem && !isPickupPaymentMethod(paymentMethod)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Pesanan memuat produk berukuran besar yang hanya dapat diambil langsung di Koperasi Lapas Kupang.",
+        },
+        { status: 400 }
+      );
+    }
+
     // Hitung ulang total DARI DATA SERVER
     const totalAmount = items.reduce((sum, item) => {
       const dbProduct = productMap.get(item.productId)!;
       return sum + dbProduct.price * item.quantity;
     }, 0);
 
-    // ── 4. Generate Order Code (Cryptographic) ─────────────────────────────
-    let orderCode = generateOrderCode();
+    // ── 4. Generate Order Code (Cryptographic & Anonymous) ─────────────────
+    let orderCode = generateOrderCode(paymentMethod);
     let attempts = 0;
     while (attempts < 5) {
       const existing = await prisma.order.findUnique({ where: { orderCode } });
       if (!existing) break;
-      orderCode = generateOrderCode();
+      orderCode = generateOrderCode(paymentMethod);
       attempts++;
     }
 
-    // ── 5. Buat Order + OrderItems dalam satu Prisma $transaction ──────────
+    // ── 5. Buat Order + OrderItems + Initial Tracking Log dalam $transaction ─
+    const hasCoords =
+      typeof customerLatitude === "number" &&
+      typeof customerLongitude === "number";
+    const initialDescParts = [
+      `Metode pembayaran dipilih: ${getPaymentMethodLabel(paymentMethod)}.`,
+      hasCoords ? "Titik koordinat lokasi telah dilampirkan." : "",
+      locationNote?.trim() ? `Patokan: ${locationNote.trim()}.` : "",
+    ].filter(Boolean);
+
     const order = await prisma.$transaction(async (tx) => {
       return tx.order.create({
         data: {
@@ -183,6 +249,11 @@ export async function POST(request: NextRequest) {
           customerCity,
           customerProvince,
           customerPostalCode,
+          paymentMethod,
+          paymentStatus: "UNPAID",
+          customerLatitude: hasCoords ? customerLatitude : null,
+          customerLongitude: hasCoords ? customerLongitude : null,
+          locationNote: locationNote?.trim() || null,
           notes: notes || null,
           totalAmount,
           items: {
@@ -196,6 +267,15 @@ export async function POST(request: NextRequest) {
                 subtotal: dbProduct.price * item.quantity,
               };
             }),
+          },
+          trackingLogs: {
+            create: {
+              status: "PENDING",
+              paymentStatus: "UNPAID",
+              title: "Tiket Pesanan Dibuat",
+              description: initialDescParts.join(" "),
+              actor: "CUSTOMER",
+            },
           },
         },
         include: {
@@ -214,13 +294,21 @@ export async function POST(request: NextRequest) {
     if (idempotencyKey) {
       idempotencyCache.set(idempotencyKey, {
         orderCode: order.orderCode,
+        paymentMethod: order.paymentMethod ?? paymentMethod,
+        totalAmount: order.totalAmount,
         waUrl,
         timestamp: Date.now(),
       });
     }
 
     return NextResponse.json(
-      { success: true, orderCode: order.orderCode, waUrl },
+      {
+        success: true,
+        orderCode: order.orderCode,
+        paymentMethod: order.paymentMethod ?? paymentMethod,
+        totalAmount: order.totalAmount,
+        waUrl,
+      },
       { status: 201 }
     );
   } catch (err) {

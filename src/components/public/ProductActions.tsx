@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useCartStore } from "@/stores/cartStore";
 import { useDictionary } from "@/hooks/useDictionary";
 
@@ -12,6 +13,7 @@ interface ProductActionsProps {
     image: string;
     slug: string;
     stock: number;
+    category?: string;
     externalUrl?: string | null;
   };
 }
@@ -25,11 +27,12 @@ function formatRupiah(amount: number) {
 }
 
 export default function ProductActions({ product }: ProductActionsProps) {
+  const router = useRouter();
   const d = useDictionary().product;
   const [quantity, setQuantity] = useState(1);
   const addItem = useCartStore((s) => s.addItem);
   const openCart = useCartStore((s) => s.openCart);
-  const openCheckout = useCartStore((s) => s.openCheckout);
+  const closeCart = useCartStore((s) => s.closeCart);
 
   const safeExternalUrl =
     product.externalUrl && /^https?:\/\//i.test(product.externalUrl.trim())
@@ -45,6 +48,7 @@ export default function ProductActions({ product }: ProductActionsProps) {
         price: product.price,
         image: product.image,
         slug: product.slug,
+        category: product.category,
       },
       quantity
     );
@@ -59,10 +63,15 @@ export default function ProductActions({ product }: ProductActionsProps) {
         price: product.price,
         image: product.image,
         slug: product.slug,
+        category: product.category,
       },
       quantity
     );
-    openCheckout();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("paszar:nav-start"));
+    }
+    closeCart();
+    router.push("/checkout");
   };
 
   return (

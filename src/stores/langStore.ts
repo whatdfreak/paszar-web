@@ -59,15 +59,10 @@ export const useLangStore = create<LangState>()(
           return;
         }
 
-        // Keep `lang` unchanged on the visible page until the browser finishes reloading
+        // Keep `lang` unchanged briefly for the overlay transition, then swap instantly without full page reload
         set({ isTextMorphing: true, targetLang: nextLang });
 
         try {
-          window.sessionStorage.setItem(SCROLL_Y_KEY, String(window.scrollY));
-          window.sessionStorage.setItem(
-            SCROLL_PATH_KEY,
-            window.location.pathname
-          );
           window.localStorage.setItem(
             STORAGE_KEY,
             JSON.stringify({ state: { lang: nextLang }, version: 0 })
@@ -77,10 +72,11 @@ export const useLangStore = create<LangState>()(
         }
 
         document.cookie = `paszar_lang=${nextLang}; path=/; max-age=31536000; SameSite=Lax`;
+        document.documentElement.lang = nextLang;
 
         window.setTimeout(() => {
-          window.location.reload();
-        }, 260);
+          set({ lang: nextLang, isTextMorphing: false, targetLang: null });
+        }, 180);
       },
       setLang: (nextLang) => {
         get().switchLang(nextLang);

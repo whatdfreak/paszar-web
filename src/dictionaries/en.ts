@@ -22,6 +22,7 @@ export interface Dictionary {
       artisans: string;
       about: string;
     };
+    trackTicket: string;
     cart: string;
     search: string;
     searchBox: {
@@ -111,6 +112,86 @@ export interface Dictionary {
     badges: readonly string[];
     related: { eyebrow: string; title: string; viewAll: string };
   };
+  checkout: {
+    breadcrumb: string;
+    pageTitle: string;
+    backToShop: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    emptyCta: string;
+    summaryTitle: string;
+    subtotal: string;
+    total: string;
+    qtyPrefix: string;
+    fulfillmentTitle: string;
+    oversizedTitle: string;
+    oversizedDesc: (names: string) => string;
+    deliveryTitle: string;
+    deliveryDesc: string;
+    deliveryDisabledDesc: string;
+    pickupTitle: string;
+    pickupDesc: string;
+    paymentTitle: string;
+    paymentOptions: {
+      bankLabel: string;
+      bankDeliveryDesc: string;
+      bankPickupDesc: string;
+      qrisLabel: string;
+      qrisDeliveryDesc: string;
+      qrisPickupDesc: string;
+      cashLabel: string;
+      cashDeliveryDesc: string;
+      cashPickupDesc: string;
+    };
+    customerPickupTitle: string;
+    customerDeliveryTitle: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    phoneLabel: string;
+    phonePlaceholder: string;
+    pickupBoxTitle: string;
+    pickupCashHint: string;
+    pickupTransferHint: string;
+    editManualBtn: string;
+    addressLabel: string;
+    addressAutoSuffix: string;
+    addressPlaceholder: string;
+    cityLabel: string;
+    provinceLabel: string;
+    postalLabel: string;
+    notesLabel: string;
+    notesPlaceholder: string;
+    submitIdle: string;
+    submitLoading: string;
+    step2Title: string;
+    step2Subtitle: string;
+    copyBtn: string;
+    copiedBtn: string;
+    instructionsTitle: string;
+    totalDue: string;
+    pickupConfirmNote: (addr: string) => string;
+    deliveryConfirmNote: string;
+    qrisPlaceholder: string;
+    qrisGuideDelivery: string;
+    qrisGuidePickup: (addr: string) => string;
+    cashPickupHeading: string;
+    cashCodHeading: string;
+    cashCodBody: (totalFormatted: string) => string;
+    waButton: string;
+    trackButton: string;
+    validation: {
+      invalid: string;
+      emptyCart: string;
+      nameLen: string;
+      phoneInvalid: string;
+      locationRequired: string;
+      noteRequired: string;
+      cityProvPostal: string;
+      notesLen: string;
+      connectionError: string;
+      genericError: string;
+    };
+  };
 }
 
 export const en: Dictionary = {
@@ -123,6 +204,7 @@ export const en: Dictionary = {
       artisans: "Artisans",
       about: "Guidance",
     },
+    trackTicket: "Track Ticket",
     cart: "Cart",
     search: "Search",
     searchBox: {
@@ -168,6 +250,7 @@ export const en: Dictionary = {
       care: {
         title: "Cooperative Desk",
         links: [
+          { label: "Track Order Ticket", href: "/lacak" },
           { label: "WhatsApp Ordering Guide", href: "/katalog" },
           { label: "Authenticity Guarantee", href: "/#about" },
           { label: "Official Partners", href: "/#partners" },
@@ -345,6 +428,98 @@ export const en: Dictionary = {
       eyebrow: "You May Also Like",
       title: "Related Products",
       viewAll: "View All",
+    },
+  },
+
+  // ── Checkout Page ────────────────────────────────────────────
+  checkout: {
+    breadcrumb: "Checkout",
+    pageTitle: "Order Checkout",
+    backToShop: "Back to Products",
+    emptyTitle: "Your Cart is Empty",
+    emptyDesc: "Browse authentic handcrafted works by guided artisans in Kupang before checking out.",
+    emptyCta: "Explore Catalog",
+    summaryTitle: "Order Summary",
+    subtotal: "Subtotal",
+    total: "Total Payment",
+    qtyPrefix: "Qty",
+    fulfillmentTitle: "1. Delivery / Pickup Method",
+    oversizedTitle: "Cooperative Pickup Only:",
+    oversizedDesc: (names: string) =>
+      `Your cart contains oversized items (${names}), which are only available for direct pickup at Koperasi Lapas Kupang.`,
+    deliveryTitle: "Kupang Area Courier Delivery",
+    deliveryDesc: "Delivered directly to your selected GPS pinpoint.",
+    deliveryDisabledDesc: "Unavailable for oversized furniture or equipment items.",
+    pickupTitle: "Pick Up at Cooperative",
+    pickupDesc: "Collect your order directly at Koperasi Lapas Kelas IIA Kupang.",
+    paymentTitle: "2. Payment Method",
+    paymentOptions: {
+      bankLabel: "Bank Transfer (TF)",
+      bankDeliveryDesc: "Transfer to Cooperative bank account, delivered to your pinpoint.",
+      bankPickupDesc: "Transfer to Cooperative bank account, then pick up at Cooperative.",
+      qrisLabel: "QRIS",
+      qrisDeliveryDesc: "Scan QRIS barcode, then delivered to your pinpoint.",
+      qrisPickupDesc: "Scan QRIS barcode, then pick up directly at Cooperative.",
+      cashLabel: "Cash",
+      cashDeliveryDesc: "Cash on Delivery (Kupang area) when courier arrives.",
+      cashPickupDesc: "Pay cash directly when collecting your order at Cooperative.",
+    },
+    customerPickupTitle: "3. Customer Details & Cooperative Pickup",
+    customerDeliveryTitle: "3. Customer Details & Delivery Pinpoint",
+    nameLabel: "Full Name *",
+    namePlaceholder: "Recipient full name",
+    phoneLabel: "Phone / WhatsApp Number *",
+    phonePlaceholder: "0812...",
+    pickupBoxTitle: "Pickup Location",
+    pickupCashHint: "Show your ticket code and pay cash directly at the Cooperative desk.",
+    pickupTransferHint:
+      "Complete payment using the bank/QRIS details on the next step, then present your ticket code at pickup.",
+    editManualBtn: "Edit full address details manually (if needed)",
+    addressLabel: "Full Address",
+    addressAutoSuffix: "(auto-filled from pinpoint)",
+    addressPlaceholder: "Street, House No., Sub-district",
+    cityLabel: "City",
+    provinceLabel: "Province",
+    postalLabel: "Postal Code",
+    notesLabel: "Order Notes (optional)",
+    notesPlaceholder: "e.g. preferred delivery time or special note",
+    submitIdle: "Create Order Ticket",
+    submitLoading: "Processing Order...",
+    step2Title: "Order Ticket Created",
+    step2Subtitle:
+      "Save this ticket code or track anytime via the ticket icon in the top navigation bar.",
+    copyBtn: "Copy",
+    copiedBtn: "Copied",
+    instructionsTitle: "Payment Instructions",
+    totalDue: "Amount Due",
+    pickupConfirmNote: (addr: string) => `Cooperative Pickup: ${addr}`,
+    deliveryConfirmNote:
+      "Once your transfer is verified, our courier will deliver to your GPS pinpoint.",
+    qrisPlaceholder:
+      "QRIS barcode has not been uploaded in Admin Settings yet. Click WhatsApp below to request the official Cooperative QRIS.",
+    qrisGuideDelivery:
+      "Scan with any QRIS app (Mobile Banking / GoPay / OVO / DANA), then confirm payment via WhatsApp. Your order will be delivered to your GPS pinpoint.",
+    qrisGuidePickup: (addr: string) =>
+      `Scan with any QRIS app, confirm via WhatsApp, and collect at ${addr}.`,
+    cashPickupHeading: "Pay Cash at Cooperative Desk:",
+    cashCodHeading: "Cash on Delivery (Kupang Area)",
+    cashCodBody: (totalFormatted: string) =>
+      `Prepare exact cash of ${totalFormatted}. The Cooperative courier will head to your GPS pinpoint once confirmed.`,
+    waButton: "Confirm Payment via WhatsApp",
+    trackButton: "Track Ticket Status Now",
+    validation: {
+      invalid: "Invalid request.",
+      emptyCart: "Your cart is empty.",
+      nameLen: "Full name must be between 2 and 100 characters.",
+      phoneInvalid: "Phone / WhatsApp number is invalid (minimum 8 digits).",
+      locationRequired:
+        "Allow GPS / choose a nearby location or fill in at least 5 characters of full address.",
+      noteRequired:
+        "Location landmark / note is required so our courier can find you easily.",
+      cityProvPostal: "Please complete City, Province, and Postal Code (5–10 digits).",
+      notesLen: "Notes must not exceed 500 characters.",
+      connectionError: "Connection failed. Please check your internet and try again.",
+      genericError: "An error occurred. Please try again.",
     },
   },
 };

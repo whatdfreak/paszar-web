@@ -83,6 +83,7 @@ export async function createProduct(
 
     const {
       name,
+      nameEn,
       description,
       story,
       price,
@@ -144,6 +145,7 @@ export async function createProduct(
     const product = await prisma.product.create({
       data: {
         name,
+        nameEn: nameEn?.trim() || null,
         slug,
         description,
         story,
@@ -184,7 +186,7 @@ export async function updateProduct(
       return { success: false, error: parsed.error.issues[0].message };
     }
 
-    const { id, name, categoryId, images, galleryEnabled, externalUrl, ...rest } = parsed.data;
+    const { id, name, nameEn, categoryId, images, galleryEnabled, externalUrl, ...rest } = parsed.data;
 
     const existingProduct = await prisma.product.findUnique({
       where: { id },
@@ -195,6 +197,9 @@ export async function updateProduct(
     }
 
     const updateData: Record<string, unknown> = { ...rest };
+    if (nameEn !== undefined) {
+      updateData.nameEn = nameEn?.trim() || null;
+    }
 
     const effectiveImage =
       typeof rest.image === "string" ? rest.image : existingProduct.image;

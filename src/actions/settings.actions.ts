@@ -14,6 +14,7 @@ import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { DAYS_OF_WEEK, type DaySchedule } from "@/lib/store-hours";
+import type { BankAccountItem } from "@/lib/payment-methods";
 
 type ActionResult<T> =
   | { success: true; data: T }
@@ -205,6 +206,38 @@ const dayScheduleSchema = z
     path: ["closeTime"],
   });
 
+const isValidQrisUrl = (val: string): boolean => {
+  if (val === "") return true;
+  if (val.startsWith("/uploads/")) {
+    return /^\/uploads\/products\/[a-zA-Z0-9-]+\.(jpg|png|webp)$/.test(val);
+  }
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const bankAccountItemSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  bankName: z
+    .string()
+    .trim()
+    .min(2, "Nama bank minimal 2 karakter.")
+    .max(80, "Nama bank maksimal 80 karakter."),
+  accountNumber: z
+    .string()
+    .trim()
+    .min(4, "Nomor rekening minimal 4 karakter.")
+    .max(50, "Nomor rekening maksimal 50 karakter."),
+  accountHolder: z
+    .string()
+    .trim()
+    .min(2, "Nama pemilik rekening minimal 2 karakter.")
+    .max(120, "Nama pemilik rekening maksimal 120 karakter."),
+});
+
 const storeSettingsSchema = z.object({
   whatsappNumber: z
     .string()
@@ -228,19 +261,36 @@ const storeSettingsSchema = z.object({
       (arr) => DAYS_OF_WEEK.every((day, idx) => arr[idx]?.day === day),
       "Urutan hari jadwal operasional tidak valid."
     ),
+  bankAccounts: z
+    .array(bankAccountItemSchema)
+    .min(1, "Minimal 1 rekening bank harus diisi.")
+    .max(10, "Maksimal 10 rekening bank."),
+  qrisImageUrl: z
+    .string()
+    .trim()
+    .max(500, "URL QRIS maksimal 500 karakter.")
+    .refine(isValidQrisUrl, { message: "Format URL gambar QRIS tidak valid." })
+    .optional()
+    .nullable(),
+  pickupAddress: z
+    .string()
+    .trim()
+    .min(5, "Alamat pengambilan minimal 5 karakter.")
+    .max(300, "Alamat pengambilan maksimal 300 karakter."),
 });
 
-export async function updateStoreSettings(input: {
+export interface UpdateStoreSettingsPayload {
   whatsappNumber: string;
   storeName: string;
   schedule: DaySchedule[];
-}): Promise<
-  ActionResult<{
-    whatsappNumber: string;
-    storeName: string;
-    schedule: DaySchedule[];
-  }>
-> {
+  bankAccounts: BankAccountItem[];
+  qrisImageUrl: string | null;
+  pickupAddress: string;
+}
+
+export async function updateStoreSettings(
+  input: UpdateStoreSettingsPayload
+): Promise<ActionResult<UpdateStoreSettingsPayload>> {
   try {
     await requireAdminSession();
 
@@ -250,43 +300,50 @@ export async function updateStoreSettings(input: {
     }
 
     const serializedSchedule = JSON.stringify(parsed.data.schedule);
+    const normalizedQris = parsed.data.qrisImageUrl?.trim() || null;
+    const primaryBank = parsed.data.bankAccounts[0];
 
-    if ("storeSetting" in prisma && prisma.storeSetting) {
-      await prisma.storeSetting.upsert({
-        where: { id: "default" },
-        update: {
-          whatsappNumber: parsed.data.whatsappNumber,
-          storeName: parsed.data.storeName,
-          operationalHours: serializedSchedule,
-        },
-        create: {
-          id: "default",
-          whatsappNumber: parsed.data.whatsappNumber,
-          storeName: parsed.data.storeName,
-          operationalHours: serializedSchedule,
-        },
-      });
-    } else {
-      await prisma.$executeRaw`
-        INSERT INTO store_settings (id, whatsapp_number, store_name, operational_hours, updated_at)
-        VALUES ('default', ${parsed.data.whatsappNumber}, ${parsed.data.storeName}, ${serializedSchedule}, NOW())
-        ON CONFLICT (id) DO UPDATE SET
-          whatsapp_number = EXCLUDED.whatsapp_number,
-          store_name = EXCLUDED.store_name,
-          operational_hours = EXCLUDED.operational_hours,
-          updated_at = NOW()
-      `;
-    }
+    await prisma.storeSetting.upsert({
+      where: { id: "default" },
+      update: {
+        whatsappNumber: parsed.data.whatsappNumber,
+        storeName: parsed.data.storeName,
+        operationalHours: serializedSchedule,
+        bankName: primaryBank.bankName,
+        bankAccountNumber: primaryBank.accountNumber,
+        bankAccountHolder: primaryBank.accountHolder,
+        bankAccounts: parsed.data.bankAccounts,
+        qrisImageUrl: normalizedQris,
+        pickupAddress: parsed.data.pickupAddress,
+      },
+      create: {
+        id: "default",
+        whatsappNumber: parsed.data.whatsappNumber,
+        storeName: parsed.data.storeName,
+        operationalHours: serializedSchedule,
+        bankName: primaryBank.bankName,
+        bankAccountNumber: primaryBank.accountNumber,
+        bankAccountHolder: primaryBank.accountHolder,
+        bankAccounts: parsed.data.bankAccounts,
+        qrisImageUrl: normalizedQris,
+        pickupAddress: parsed.data.pickupAddress,
+      },
+    });
 
     revalidatePath("/dashboard/pengaturan");
     revalidatePath("/");
     revalidatePath("/katalog");
+    revalidatePath("/checkout");
+    revalidatePath("/lacak");
     return {
       success: true,
       data: {
         whatsappNumber: parsed.data.whatsappNumber,
         storeName: parsed.data.storeName,
         schedule: parsed.data.schedule,
+        bankAccounts: parsed.data.bankAccounts,
+        qrisImageUrl: normalizedQris,
+        pickupAddress: parsed.data.pickupAddress,
       },
     };
   } catch (err: unknown) {

@@ -100,7 +100,13 @@ async function resequenceCategories(
 export async function createCategory(
   input: CreateCategoryInput
 ): Promise<
-  ActionResult<{ id: string; name: string; slug: string; sortOrder: number }>
+  ActionResult<{
+    id: string;
+    name: string;
+    nameEn: string | null;
+    slug: string;
+    sortOrder: number;
+  }>
 > {
   try {
     await requireSession();
@@ -110,7 +116,7 @@ export async function createCategory(
       return { success: false, error: parsed.error.issues[0].message };
     }
 
-    const { name, description, sortOrder } = parsed.data;
+    const { name, nameEn, description, sortOrder } = parsed.data;
     const slug = toSlug(name);
 
     if (!slug) {
@@ -138,8 +144,14 @@ export async function createCategory(
 
     const created = await prisma.$transaction(async (tx) => {
       const cat = await tx.category.create({
-        data: { name, slug, description: description || null, sortOrder },
-        select: { id: true, name: true, slug: true },
+        data: {
+          name,
+          nameEn: nameEn?.trim() || null,
+          slug,
+          description: description || null,
+          sortOrder,
+        },
+        select: { id: true, name: true, nameEn: true, slug: true },
       });
 
       const orderMap = await resequenceCategories(tx, cat.id, sortOrder);
@@ -165,7 +177,13 @@ export async function createCategory(
 export async function updateCategory(
   input: UpdateCategoryInput
 ): Promise<
-  ActionResult<{ id: string; name: string; slug: string; sortOrder: number }>
+  ActionResult<{
+    id: string;
+    name: string;
+    nameEn: string | null;
+    slug: string;
+    sortOrder: number;
+  }>
 > {
   try {
     await requireSession();
@@ -175,7 +193,7 @@ export async function updateCategory(
       return { success: false, error: parsed.error.issues[0].message };
     }
 
-    const { id, name, description, sortOrder } = parsed.data;
+    const { id, name, nameEn, description, sortOrder } = parsed.data;
 
     const existingCat = await prisma.category.findUnique({
       where: { id },
@@ -187,9 +205,14 @@ export async function updateCategory(
 
     const updateData: {
       name?: string;
+      nameEn?: string | null;
       slug?: string;
       description?: string | null;
     } = {};
+
+    if (nameEn !== undefined) {
+      updateData.nameEn = nameEn?.trim() || null;
+    }
 
     if (description !== undefined) {
       updateData.description = description || null;
@@ -227,7 +250,7 @@ export async function updateCategory(
       const cat = await tx.category.update({
         where: { id },
         data: updateData,
-        select: { id: true, name: true, slug: true, sortOrder: true },
+        select: { id: true, name: true, nameEn: true, slug: true, sortOrder: true },
       });
 
       const orderMap = await resequenceCategories(

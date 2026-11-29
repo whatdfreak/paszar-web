@@ -58,7 +58,7 @@ export default function FeaturedCarousel({ products }: { products: ProductCardDa
         {products.map((product) => (
           <div
             key={product.id}
-            className="flex-shrink-0 w-[70vw] md:w-[40vw] lg:w-[23%] snap-start"
+            className="flex-shrink-0 w-[75vw] sm:w-[46vw] md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-4.5rem)/4)] snap-start"
           >
             <ProductCard product={product} />
           </div>

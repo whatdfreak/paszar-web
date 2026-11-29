@@ -16,6 +16,52 @@ const STOCK_COMMITTED_STATUSES = new Set<OrderStatus>([
   OrderStatus.COMPLETED,
 ]);
 
+const STATUS_TRACKING_META: Record<
+  OrderStatus,
+  { title: string; description: string }
+> = {
+  PENDING: {
+    title: "Menunggu Konfirmasi Admin",
+    description: "Pesanan menunggu peninjauan ulang oleh tim Koperasi.",
+  },
+  CONFIRMED: {
+    title: "Pesanan Dikonfirmasi",
+    description: "Admin Koperasi telah memverifikasi ketersediaan pesanan.",
+  },
+  PROCESSING: {
+    title: "Pesanan Sedang Dikemas",
+    description: "Stok produk telah dialokasikan dan pesanan sedang disiapkan.",
+  },
+  SHIPPED: {
+    title: "Pesanan Dikirim / Siap Diambil",
+    description: "Pesanan sedang dalam pengantaran atau siap diambil di Koperasi.",
+  },
+  COMPLETED: {
+    title: "Pesanan Selesai",
+    description: "Transaksi dan penyerahan pesanan telah selesai.",
+  },
+  CANCELLED: {
+    title: "Pesanan Dibatalkan",
+    description: "Pesanan dibatalkan dan stok produk (jika sudah dipotong) dikembalikan.",
+  },
+  WAITING_PAYMENT: {
+    title: "Menunggu Pembayaran",
+    description: "Menunggu konfirmasi pelunasan pembayaran.",
+  },
+  PAID: {
+    title: "Pembayaran Diterima",
+    description: "Pembayaran telah terkonfirmasi lunas.",
+  },
+  PAYMENT_FAILED: {
+    title: "Pembayaran Gagal",
+    description: "Pembayaran gagal atau kedaluwarsa.",
+  },
+  REFUNDED: {
+    title: "Dana Dikembalikan (Refund)",
+    description: "Dana pesanan telah dikembalikan.",
+  },
+};
+
 export function isStockCommitted(status: OrderStatus): boolean {
   return STOCK_COMMITTED_STATUSES.has(status);
 }
@@ -94,6 +140,17 @@ export async function applyOrderStatusTransition(
           });
         }
       }
+
+      const trackingMeta = STATUS_TRACKING_META[targetStatus];
+      await tx.orderTrackingLog.create({
+        data: {
+          orderId,
+          status: targetStatus,
+          title: trackingMeta.title,
+          description: trackingMeta.description,
+          actor: "ADMIN",
+        },
+      });
 
       return { id: orderId, status: targetStatus };
     },

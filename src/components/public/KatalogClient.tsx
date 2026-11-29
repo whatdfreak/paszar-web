@@ -4,15 +4,37 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import ProductCard, { type ProductCardData } from "@/components/public/ProductCard";
 import { useDictionary } from "@/hooks/useDictionary";
+import { useEffectiveLang } from "@/components/public/LangHydrator";
+import { translateCategoryName } from "@/lib/category-i18n";
 import PriceSlider from "@/components/public/PriceSlider";
+import { TENUN_SUMBA_DARK_BG } from "@/components/public/TenunSumbaPattern";
 
 const ITEMS_PER_PAGE = 12;
-const SKELETON_PRELOAD_MS = 150;
-const INLINE_SEARCH_DEBOUNCE_MS = 220;
+const SKELETON_PRELOAD_MS = 100;
+
+function matchesProductFilters(
+  product: ProductCardData,
+  selectedCategories: string[],
+  minPrice: number,
+  maxPrice: number,
+  trimmedQuery: string
+): boolean {
+  const matchCat =
+    selectedCategories.length === 0 || selectedCategories.includes(product.category);
+  const matchPrice = product.price >= minPrice && product.price <= maxPrice;
+  const matchQuery =
+    !trimmedQuery ||
+    product.name.toLowerCase().includes(trimmedQuery) ||
+    (product.nameEn ?? "").toLowerCase().includes(trimmedQuery) ||
+    product.category.toLowerCase().includes(trimmedQuery) ||
+    (product.categoryEn ?? "").toLowerCase().includes(trimmedQuery);
+  return matchCat && matchPrice && matchQuery;
+}
 
 interface Category {
   id: string;
   name: string;
+  nameEn?: string | null;
   slug: string;
   _count: { products: number };
 }
@@ -53,6 +75,7 @@ function ProductGridSkeleton({ count }: { count: number }) {
 
 export default function KatalogClient({ products, categories }: KatalogClientProps) {
   const dict = useDictionary();
+  const lang = useEffectiveLang();
   const d = dict.katalog;
   const searchBox = dict.header.searchBox;
 
@@ -86,6 +109,11 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
   const [currentPage, setCurrentPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
+  // Mobile filter drawer uses isolated draft state until the user clicks "Tampilkan"
+  const [draftCategories, setDraftCategories] = useState<string[]>([]);
+  const [draftMinPrice, setDraftMinPrice] = useState<number>(0);
+  const [draftMaxPrice, setDraftMaxPrice] = useState<number>(5000000);
+
   const [isCategoryOpen, setIsCategoryOpen] = useState(true);
   const [isPriceOpen, setIsPriceOpen] = useState(true);
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -104,6 +132,15 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
       if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileFiltersOpen]);
 
   const triggerCatalogUpdate = (applyUpdate: () => void, forceScrollTop = false) => {
     if (unlockTimerRef.current) {
@@ -156,16 +193,9 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
   };
 
   const trimmedQuery = appliedQuery.trim().toLowerCase();
-  let filtered = products.filter((p) => {
-    const matchCat =
-      selectedCategories.length === 0 || selectedCategories.includes(p.category);
-    const matchPrice = p.price >= minPrice && p.price <= maxPrice;
-    const matchQuery =
-      !trimmedQuery ||
-      p.name.toLowerCase().includes(trimmedQuery) ||
-      p.category.toLowerCase().includes(trimmedQuery);
-    return matchCat && matchPrice && matchQuery;
-  });
+  let filtered = products.filter((p) =>
+    matchesProductFilters(p, selectedCategories, minPrice, maxPrice, trimmedQuery)
+  );
 
   if (sortBy === "price-asc") {
     filtered = [...filtered].sort((a, b) => a.price - b.price);
@@ -184,6 +214,67 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
     selectedCategories.length +
     (minPrice > 0 || maxPrice < 5000000 ? 1 : 0) +
     (trimmedQuery ? 1 : 0);
+
+  const draftActiveCount =
+    draftCategories.length +
+    (draftMinPrice > 0 || draftMaxPrice < 5000000 ? 1 : 0);
+
+  const draftFilteredCount = mobileFiltersOpen
+    ? products.filter((p) =>
+        matchesProductFilters(
+          p,
+          draftCategories,
+          draftMinPrice,
+          draftMaxPrice,
+          trimmedQuery
+        )
+      ).length
+    : filtered.length;
+
+  const openMobileFilters = () => {
+    setDraftCategories([...selectedCategories]);
+    setDraftMinPrice(minPrice);
+    setDraftMaxPrice(maxPrice);
+    setMobileFiltersOpen(true);
+  };
+
+  const toggleDraftCategory = (catName: string) => {
+    setDraftCategories((prev) =>
+      prev.includes(catName)
+        ? prev.filter((c) => c !== catName)
+        : [...prev, catName]
+    );
+  };
+
+  const handleDraftPrice = (min: number, max: number) => {
+    setDraftMinPrice(min);
+    setDraftMaxPrice(max);
+  };
+
+  const clearDraftFilters = () => {
+    setDraftCategories([]);
+    setDraftMinPrice(0);
+    setDraftMaxPrice(5000000);
+  };
+
+  const applyMobileFilters = () => {
+    setMobileFiltersOpen(false);
+    const prevSet = new Set(selectedCategories);
+    const draftSet = new Set(draftCategories);
+    const catsChanged =
+      prevSet.size !== draftSet.size ||
+      draftCategories.some((c) => !prevSet.has(c));
+    const priceChanged =
+      draftMinPrice !== minPrice || draftMaxPrice !== maxPrice;
+    if (!catsChanged && !priceChanged) return;
+
+    triggerCatalogUpdate(() => {
+      setSelectedCategories(draftCategories);
+      setMinPrice(draftMinPrice);
+      setMaxPrice(draftMaxPrice);
+      setCurrentPage(1);
+    }, true);
+  };
 
   const clearAll = () => {
     triggerCatalogUpdate(() => {
@@ -221,39 +312,15 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
 
   const handleInlineSearchChange = (nextVal: string) => {
     setInputQuery(nextVal);
-    if (loadingTimerRef.current) {
-      clearTimeout(loadingTimerRef.current);
-      loadingTimerRef.current = null;
-    }
-
-    const cleaned = nextVal.trim();
-    if (!cleaned) {
-      if (appliedQuery.trim() !== "") {
-        setIsLoadingGrid(true);
-        loadingTimerRef.current = setTimeout(() => {
-          setAppliedQuery("");
-          setCurrentPage(1);
-          setFilterTransitionKey((k) => k + 1);
-          setIsLoadingGrid(false);
-          loadingTimerRef.current = null;
-        }, INLINE_SEARCH_DEBOUNCE_MS);
-      } else {
-        setIsLoadingGrid(false);
-      }
+    if (!nextVal.trim() && appliedQuery.trim() !== "") {
+      triggerCatalogUpdate(() => {
+        setAppliedQuery("");
+        setCurrentPage(1);
+      });
       if (urlQuery) {
         router.replace("/katalog", { scroll: false });
       }
-      return;
     }
-
-    setIsLoadingGrid(true);
-    loadingTimerRef.current = setTimeout(() => {
-      setAppliedQuery(cleaned);
-      setCurrentPage(1);
-      setFilterTransitionKey((k) => k + 1);
-      setIsLoadingGrid(false);
-      loadingTimerRef.current = null;
-    }, INLINE_SEARCH_DEBOUNCE_MS);
   };
 
   const handleInlineSearchSubmit = (e: React.FormEvent) => {
@@ -296,174 +363,213 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
     }
   }
 
-  const renderFilterSidebar = () => (
-    <div className="space-y-5">
-      {/* Category */}
-      <div>
-        <button
-          type="button"
-          onClick={() => setIsCategoryOpen(!isCategoryOpen)}
-          className="w-full flex items-center justify-between mb-2.5 group"
-        >
-          <h3 className="text-[11px] font-normal text-stone-900 uppercase tracking-[0.2em]">
-            {d.filter.category}
-          </h3>
-          <svg
-            className={`w-3.5 h-3.5 text-stone-400 group-hover:text-stone-900 transition-transform duration-300 ${
-              isCategoryOpen ? "rotate-180" : ""
-            }`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-          </svg>
-        </button>
+  const renderFilterSidebar = (mode: "desktop" | "mobile") => {
+    const isMobileMode = mode === "mobile";
+    const currentCategories = isMobileMode ? draftCategories : selectedCategories;
+    const currentMin = isMobileMode ? draftMinPrice : minPrice;
+    const currentMax = isMobileMode ? draftMaxPrice : maxPrice;
+    const currentActiveCount = isMobileMode ? draftActiveCount : activeCount;
 
-        {isCategoryOpen && (
-          <div className="animate-fade-in flex flex-col">
-            {categories.map((cat) => (
-              <label
-                key={cat.id}
-                className="flex items-center justify-between cursor-pointer group py-2 border-b border-stone-200"
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={selectedCategories.includes(cat.name)}
-                    onChange={() => toggleCategory(cat.name)}
-                    className="w-4 h-4 rounded-none border-stone-300 text-stone-900 focus:ring-stone-900 focus:ring-1 cursor-pointer transition-colors"
-                  />
-                  <span
-                    className={`text-sm transition-colors duration-200 ${
-                      selectedCategories.includes(cat.name)
-                        ? "text-stone-900 font-normal"
-                        : "text-stone-500 group-hover:text-stone-900 font-light"
-                    }`}
-                  >
-                    {cat.name}
+    return (
+      <div className="space-y-5">
+        {/* Category */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setIsCategoryOpen(!isCategoryOpen)}
+            className="w-full flex items-center justify-between mb-2.5 group"
+          >
+            <h3 className="text-[11px] font-normal text-stone-900 uppercase tracking-[0.2em]">
+              {d.filter.category}
+            </h3>
+            <svg
+              className={`w-3.5 h-3.5 text-stone-400 group-hover:text-stone-900 transition-transform duration-300 ${
+                isCategoryOpen ? "rotate-180" : ""
+              }`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+          </button>
+
+          {isCategoryOpen && (
+            <div className="animate-fade-in flex flex-col">
+              {categories.map((cat) => (
+                <label
+                  key={cat.id}
+                  className="flex items-center justify-between cursor-pointer group py-2 border-b border-stone-200"
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={currentCategories.includes(cat.name)}
+                      onChange={() =>
+                        isMobileMode
+                          ? toggleDraftCategory(cat.name)
+                          : toggleCategory(cat.name)
+                      }
+                      className="w-4 h-4 rounded-none border-stone-300 text-stone-900 focus:ring-stone-900 focus:ring-1 cursor-pointer transition-colors"
+                    />
+                    <span
+                      className={`text-sm transition-colors duration-200 ${
+                        currentCategories.includes(cat.name)
+                          ? "text-stone-900 font-normal"
+                          : "text-stone-500 group-hover:text-stone-900 font-light"
+                      }`}
+                    >
+                      {lang === "en" && cat.nameEn?.trim()
+                        ? cat.nameEn
+                        : translateCategoryName(cat.name, lang)}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-stone-300 font-light">
+                    {cat._count.products}
                   </span>
-                </div>
-                <span className="text-[11px] text-stone-300 font-light">
-                  {cat._count.products}
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Price Filter */}
-      <div>
-        <button
-          type="button"
-          onClick={() => setIsPriceOpen(!isPriceOpen)}
-          className="w-full flex items-center justify-between mb-3 group"
-        >
-          <h3 className="text-[11px] font-normal text-stone-900 uppercase tracking-[0.2em]">
-            {d.filter.price}
-          </h3>
-          <svg
-            className={`w-3.5 h-3.5 text-stone-400 group-hover:text-stone-900 transition-transform duration-300 ${
-              isPriceOpen ? "rotate-180" : ""
-            }`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-          </svg>
-        </button>
-
-        {isPriceOpen && (
-          <div className="animate-fade-in flex flex-col">
-            <div className="mb-4 flex flex-col">
-              <button
-                type="button"
-                onClick={() => handleStaticPrice(0, 5000000)}
-                className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
-                  minPrice === 0 && maxPrice === 5000000
-                    ? "text-stone-900 font-normal"
-                    : "text-stone-500 hover:text-stone-900"
-                }`}
-              >
-                {d.filter.priceRanges[0]}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStaticPrice(0, 100000)}
-                className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
-                  minPrice === 0 && maxPrice === 100000
-                    ? "text-stone-900 font-normal"
-                    : "text-stone-500 hover:text-stone-900"
-                }`}
-              >
-                {d.filter.priceRanges[1]}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStaticPrice(100000, 500000)}
-                className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
-                  minPrice === 100000 && maxPrice === 500000
-                    ? "text-stone-900 font-normal"
-                    : "text-stone-500 hover:text-stone-900"
-                }`}
-              >
-                {d.filter.priceRanges[2]}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStaticPrice(500000, 2000000)}
-                className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
-                  minPrice === 500000 && maxPrice === 2000000
-                    ? "text-stone-900 font-normal"
-                    : "text-stone-500 hover:text-stone-900"
-                }`}
-              >
-                {d.filter.priceRanges[3]}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStaticPrice(2000000, 5000000)}
-                className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
-                  minPrice === 2000000 && maxPrice === 5000000
-                    ? "text-stone-900 font-normal"
-                    : "text-stone-500 hover:text-stone-900"
-                }`}
-              >
-                {d.filter.priceRanges[4]}
-              </button>
+                </label>
+              ))}
             </div>
+          )}
+        </div>
 
-            <PriceSlider
-              minPrice={minPrice}
-              maxPrice={maxPrice}
-              onCommit={(min, max) => {
-                triggerCatalogUpdate(() => {
-                  setMinPrice(min);
-                  setMaxPrice(max);
-                  setCurrentPage(1);
-                });
-              }}
-              formatRupiah={formatRupiah}
-            />
-          </div>
+        {/* Price Filter */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setIsPriceOpen(!isPriceOpen)}
+            className="w-full flex items-center justify-between mb-3 group"
+          >
+            <h3 className="text-[11px] font-normal text-stone-900 uppercase tracking-[0.2em]">
+              {d.filter.price}
+            </h3>
+            <svg
+              className={`w-3.5 h-3.5 text-stone-400 group-hover:text-stone-900 transition-transform duration-300 ${
+                isPriceOpen ? "rotate-180" : ""
+              }`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+          </button>
+
+          {isPriceOpen && (
+            <div className="animate-fade-in flex flex-col">
+              <div className="mb-4 flex flex-col">
+                <button
+                  type="button"
+                  onClick={() =>
+                    isMobileMode
+                      ? handleDraftPrice(0, 5000000)
+                      : handleStaticPrice(0, 5000000)
+                  }
+                  className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
+                    currentMin === 0 && currentMax === 5000000
+                      ? "text-stone-900 font-normal"
+                      : "text-stone-500 hover:text-stone-900"
+                  }`}
+                >
+                  {d.filter.priceRanges[0]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    isMobileMode
+                      ? handleDraftPrice(0, 100000)
+                      : handleStaticPrice(0, 100000)
+                  }
+                  className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
+                    currentMin === 0 && currentMax === 100000
+                      ? "text-stone-900 font-normal"
+                      : "text-stone-500 hover:text-stone-900"
+                  }`}
+                >
+                  {d.filter.priceRanges[1]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    isMobileMode
+                      ? handleDraftPrice(100000, 500000)
+                      : handleStaticPrice(100000, 500000)
+                  }
+                  className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
+                    currentMin === 100000 && currentMax === 500000
+                      ? "text-stone-900 font-normal"
+                      : "text-stone-500 hover:text-stone-900"
+                  }`}
+                >
+                  {d.filter.priceRanges[2]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    isMobileMode
+                      ? handleDraftPrice(500000, 2000000)
+                      : handleStaticPrice(500000, 2000000)
+                  }
+                  className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
+                    currentMin === 500000 && currentMax === 2000000
+                      ? "text-stone-900 font-normal"
+                      : "text-stone-500 hover:text-stone-900"
+                  }`}
+                >
+                  {d.filter.priceRanges[3]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    isMobileMode
+                      ? handleDraftPrice(2000000, 5000000)
+                      : handleStaticPrice(2000000, 5000000)
+                  }
+                  className={`block w-full text-left py-2 border-b border-stone-200 text-sm font-light transition-colors ${
+                    currentMin === 2000000 && currentMax === 5000000
+                      ? "text-stone-900 font-normal"
+                      : "text-stone-500 hover:text-stone-900"
+                  }`}
+                >
+                  {d.filter.priceRanges[4]}
+                </button>
+              </div>
+
+              <PriceSlider
+                minPrice={currentMin}
+                maxPrice={currentMax}
+                onLiveChange={isMobileMode ? handleDraftPrice : undefined}
+                onCommit={
+                  isMobileMode
+                    ? handleDraftPrice
+                    : (min, max) => {
+                        triggerCatalogUpdate(() => {
+                          setMinPrice(min);
+                          setMaxPrice(max);
+                          setCurrentPage(1);
+                        });
+                      }
+                }
+                formatRupiah={formatRupiah}
+              />
+            </div>
+          )}
+        </div>
+
+        {currentActiveCount > 0 && (
+          <button
+            type="button"
+            onClick={isMobileMode ? clearDraftFilters : clearAll}
+            className="text-[11px] uppercase tracking-[0.1em] text-stone-400 hover:text-stone-900 font-normal border-b border-stone-300 hover:border-stone-900 pb-0.5 transition-colors cursor-pointer"
+          >
+            {d.filter.clearAll(currentActiveCount)}
+          </button>
         )}
       </div>
-
-      {activeCount > 0 && (
-        <button
-          type="button"
-          onClick={clearAll}
-          className="text-[11px] uppercase tracking-[0.1em] text-stone-400 hover:text-stone-900 font-normal border-b border-stone-300 hover:border-stone-900 pb-0.5 transition-colors"
-        >
-          {d.filter.clearAll(activeCount)}
-        </button>
-      )}
-    </div>
-  );
+    );
+  };
 
   const sortOptions = [
     { value: "default", label: d.sort.label },
@@ -475,14 +581,19 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
   return (
     <>
       <div className="bg-white min-h-screen">
+        {/* Full-Bleed Header Directly Beneath Fixed Navbar (h-14) */}
         <div
           ref={catalogTopRef}
-          className="max-w-7xl mx-auto px-6 lg:px-8 pt-16 pb-10 md:pt-20 md:pb-14"
+          className="relative w-full overflow-hidden bg-gradient-to-r from-[#07213D] via-[#0E3156] to-[#1B4965] pt-14"
         >
-          {/* Compact Page Header & Submit-Driven Inline Search (Zero double X) */}
-          <div className="mb-6 border-b border-stone-200 pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 opacity-[0.14] pointer-events-none"
+            style={{ backgroundImage: TENUN_SUMBA_DARK_BG }}
+          />
+          <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-6 md:py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h1
-              className="text-2xl md:text-4xl font-light text-stone-900 tracking-tight"
+              className="text-2xl md:text-4xl font-light text-white tracking-tight"
               style={{ fontFamily: "var(--font-display)" }}
             >
               {d.title}
@@ -490,8 +601,13 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
 
             <form
               onSubmit={handleInlineSearchSubmit}
-              className="flex items-stretch w-full sm:w-80 border border-stone-200 focus-within:border-stone-900 bg-white transition-colors"
+              className="flex items-stretch w-full sm:w-96 border border-white/25 focus-within:border-white/65 bg-[#1B4965] transition-colors"
             >
+              <div className="flex items-center pl-3.5 text-white/75">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                </svg>
+              </div>
               <input
                 type="text"
                 inputMode="search"
@@ -501,14 +617,14 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
                 onChange={(e) => handleInlineSearchChange(e.target.value)}
                 placeholder={searchBox.placeholder}
                 aria-label={dict.header.search}
-                className="flex-1 h-9 px-3 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none rounded-none"
+                className="flex-1 h-10 px-2.5 bg-transparent text-xs text-white placeholder:text-white/65 focus:outline-none rounded-none"
               />
               {inputQuery && (
                 <button
                   type="button"
                   onClick={handleInlineSearchClear}
                   aria-label="Clear search"
-                  className="px-2 text-stone-400 hover:text-stone-900 transition-colors cursor-pointer"
+                  className="px-2.5 text-white/70 hover:text-white transition-colors cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -518,20 +634,21 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
               <button
                 type="submit"
                 aria-label={dict.header.search}
-                className="px-3 border-l border-stone-200 text-stone-600 hover:bg-stone-900 hover:text-white transition-colors cursor-pointer flex items-center justify-center"
+                className="px-4 border-l border-white/20 bg-[#1B4965] hover:bg-[#1B4965]/80 text-white text-[10px] uppercase tracking-[0.16em] font-normal transition-colors cursor-pointer flex items-center justify-center"
               >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                </svg>
+                {dict.header.search}
               </button>
             </form>
           </div>
+        </div>
+
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-8 pb-10 md:pt-10 md:pb-14">
 
           <div className="flex gap-8 lg:gap-10">
-            {/* Independently Scrollable Desktop Filter Sidebar (Full reach to PriceSlider & Reset) */}
+            {/* Independently Scrollable Desktop Filter Sidebar */}
             <aside className="hidden lg:block w-60 shrink-0">
               <div className="sticky top-20 max-h-[calc(100vh-9.5rem)] overflow-y-auto overscroll-contain pr-3 pb-16">
-                {renderFilterSidebar()}
+                {renderFilterSidebar("desktop")}
               </div>
             </aside>
 
@@ -550,7 +667,7 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
                 <div className="flex items-center gap-4">
                   <button
                     type="button"
-                    onClick={() => setMobileFiltersOpen(true)}
+                    onClick={openMobileFilters}
                     className="lg:hidden inline-flex items-center gap-2 text-[11px] font-normal text-stone-900 uppercase tracking-[0.15em]"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
@@ -712,36 +829,39 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
         </div>
       </div>
 
-      {/* Mobile Filter Drawer */}
+      {/* Mobile Filter Drawer (Draft state — only applies on "Tampilkan") */}
       {mobileFiltersOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
             className="absolute inset-0 bg-black/40 animate-fade-in"
             onClick={() => setMobileFiltersOpen(false)}
           />
-          <div className="absolute inset-y-0 left-0 w-full max-w-xs bg-white overflow-y-auto animate-slide-in-left">
-            <div className="sticky top-0 bg-white border-b border-stone-200 px-6 py-4 flex items-center justify-between z-10">
+          <div className="absolute inset-y-0 left-0 w-full max-w-xs bg-white border-r border-stone-200 flex flex-col animate-slide-in-left">
+            <div className="shrink-0 bg-white border-b border-stone-200 px-6 py-4 flex items-center justify-between">
               <h2 className="text-[11px] font-normal text-stone-900 uppercase tracking-[0.2em]">
                 {d.filter.button}
               </h2>
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="text-stone-400 hover:text-stone-900 transition-colors"
+                aria-label={dict.header.searchBox.close}
+                className="text-stone-400 hover:text-stone-900 transition-colors cursor-pointer"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
-            <div className="p-6">{renderFilterSidebar()}</div>
-            <div className="sticky bottom-0 bg-white border-t border-stone-200 px-6 py-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-6">
+              {renderFilterSidebar("mobile")}
+            </div>
+            <div className="shrink-0 bg-white border-t border-stone-200 px-6 py-4">
               <button
                 type="button"
-                onClick={() => setMobileFiltersOpen(false)}
-                className="w-full py-3 bg-stone-900 text-white text-[11px] font-normal uppercase tracking-[0.15em]"
+                onClick={applyMobileFilters}
+                className="w-full py-3 bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-normal uppercase tracking-[0.15em] transition-colors cursor-pointer"
               >
-                {d.showProducts(filtered.length)}
+                {d.showProducts(draftFilteredCount)}
               </button>
             </div>
           </div>

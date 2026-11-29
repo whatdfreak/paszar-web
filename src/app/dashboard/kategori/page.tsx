@@ -25,6 +25,7 @@ async function getAllCategories() {
     select: {
       id: true,
       name: true,
+      nameEn: true,
       slug: true,
       description: true,
       sortOrder: true,

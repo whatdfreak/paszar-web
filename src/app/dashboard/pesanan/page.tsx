@@ -38,6 +38,12 @@ async function getAllOrders(): Promise<OrderRow[]> {
       customerCity: true,
       customerProvince: true,
       customerPostalCode: true,
+      paymentMethod: true,
+      paymentStatus: true,
+      paymentProofUrl: true,
+      customerLatitude: true,
+      customerLongitude: true,
+      locationNote: true,
       notes: true,
       totalAmount: true,
       status: true,
@@ -51,6 +57,18 @@ async function getAllOrders(): Promise<OrderRow[]> {
           subtotal: true,
         },
       },
+      trackingLogs: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          status: true,
+          paymentStatus: true,
+          title: true,
+          description: true,
+          actor: true,
+          createdAt: true,
+        },
+      },
     },
   });
 
@@ -59,6 +77,11 @@ async function getAllOrders(): Promise<OrderRow[]> {
     ...order,
     status: order.status as OrderRow["status"],
     createdAt: order.createdAt.toISOString(),
+    trackingLogs: order.trackingLogs.map((log) => ({
+      ...log,
+      status: log.status as OrderRow["status"],
+      createdAt: log.createdAt.toISOString(),
+    })),
   }));
 }
 

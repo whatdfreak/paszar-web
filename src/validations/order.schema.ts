@@ -13,6 +13,24 @@ const CheckoutItemSchema = z.object({
     .max(99, "Maksimal 99 item per produk."),
 });
 
+export const PAYMENT_METHODS = [
+  "BANK_TRANSFER_DELIVERY",
+  "BANK_TRANSFER_PICKUP",
+  "QRIS_DELIVERY",
+  "QRIS_PICKUP",
+  "CASH_PICKUP",
+  "CASH_COD",
+  "BANK_TRANSFER",
+  "QRIS",
+] as const;
+
+export const PAYMENT_STATUSES = [
+  "UNPAID",
+  "AWAITING_VERIFICATION",
+  "PAID",
+  "REFUNDED",
+] as const;
+
 // ── Payload checkout dari pengunjung ─────────────────────────
 export const CheckoutSchema = z.object({
   customerName: z.string().trim().min(2, "Nama minimal 2 karakter.").max(100),
@@ -31,6 +49,14 @@ export const CheckoutSchema = z.object({
     .min(5, "Kode pos tidak valid.")
     .max(10)
     .regex(/^\d+$/, "Kode pos hanya boleh berisi angka."),
+  paymentMethod: z.enum(PAYMENT_METHODS).default("BANK_TRANSFER_DELIVERY"),
+  customerLatitude: z.number().min(-90).max(90).optional().nullable(),
+  customerLongitude: z.number().min(-180).max(180).optional().nullable(),
+  locationNote: z
+    .string()
+    .trim()
+    .max(300, "Keterangan patokan maksimal 300 karakter.")
+    .optional(),
   notes: z.string().trim().max(500).optional(),
   // Honeypot anti-bot field — harus selalu kosong
   _honeypot: z.string().max(0, "Permintaan tidak valid.").optional().default(""),

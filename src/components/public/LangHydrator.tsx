@@ -10,6 +10,7 @@ import {
   useEffect,
   useSyncExternalStore,
 } from "react";
+import { EmblemSpinnerOverlay } from "@/components/ui/EmblemSpinner";
 import {
   SCROLL_PATH_KEY,
   SCROLL_Y_KEY,
@@ -44,19 +45,11 @@ export default function LangHydrator({
 
   useEffect(() => {
     const current = useLangStore.getState().lang;
-    const hasCookie = document.cookie
-      .split("; ")
-      .some((row) => row.startsWith("paszar_lang="));
+    const resolved: Lang =
+      current === "en" || current === "id" ? current : initialLang;
 
-    if (!hasCookie && (current === "en" || current === "id")) {
-      document.cookie = `paszar_lang=${current}; path=/; max-age=31536000; SameSite=Lax`;
-      document.documentElement.lang = current;
-    } else {
-      if (current !== initialLang) {
-        useLangStore.setState({ lang: initialLang });
-      }
-      document.documentElement.lang = initialLang;
-    }
+    document.cookie = `paszar_lang=${resolved}; path=/; max-age=31536000; SameSite=Lax`;
+    document.documentElement.lang = resolved;
 
     try {
       const savedPath = window.sessionStorage.getItem(SCROLL_PATH_KEY);
@@ -81,33 +74,14 @@ export default function LangHydrator({
       {children}
 
       {isTextMorphing && (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-label={
+        <EmblemSpinnerOverlay
+          ariaLabel={
             targetLang === "en"
               ? "Switching to English"
               : "Memuat Bahasa Indonesia"
           }
-          className="fixed inset-0 z-[200] bg-stone-950/50 backdrop-blur-[2px] flex items-center justify-center animate-fade-in"
-        >
-          <div className="bg-stone-900 border border-stone-700/80 px-8 py-6 flex flex-col items-center gap-3.5">
-            <div className="relative w-10 h-10 flex items-center justify-center">
-              <div className="absolute inset-0 border-2 border-stone-700 border-t-[#D4943A] rounded-full animate-spin" />
-              <span
-                className="text-xs font-light text-white tracking-widest"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                P
-              </span>
-            </div>
-            <span className="text-[10px] uppercase tracking-[0.22em] text-stone-300 font-light">
-              {targetLang === "en"
-                ? "Switching to English..."
-                : "Memuat Bahasa Indonesia..."}
-            </span>
-          </div>
-        </div>
+          zIndexClass="z-[200]"
+        />
       )}
     </InitialLangContext.Provider>
   );

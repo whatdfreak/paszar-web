@@ -28,6 +28,12 @@ const BaseProductSchema = z.object({
     .trim()
     .min(3, "Nama produk minimal 3 karakter.")
     .max(120, "Nama produk maksimal 120 karakter."),
+  nameEn: z
+    .string()
+    .trim()
+    .max(120, "Nama produk (EN) maksimal 120 karakter.")
+    .optional()
+    .nullable(),
   description: z
     .string()
     .trim()

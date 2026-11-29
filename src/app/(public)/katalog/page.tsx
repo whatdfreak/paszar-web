@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { syncFlobakaryaCatalog } from "@/lib/flobakarya-sync";
 import KatalogClient from "@/components/public/KatalogClient";
 import type { ProductCardData } from "@/components/public/ProductCard";
 
@@ -28,53 +27,116 @@ export const metadata: Metadata = {
 export const revalidate = 300;
 
 export default async function KatalogPage() {
-  void syncFlobakaryaCatalog({ force: false });
+  let products: ProductCardData[] = [];
+  let categories: {
+    id: string;
+    name: string;
+    nameEn?: string | null;
+    slug: string;
+    _count: { products: number };
+  }[] = [];
 
-  const [rawProducts, rawCategories] = await Promise.all([
-    prisma.product.findMany({
-      where: { isActive: true },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        price: true,
-        image: true,
-        galleryEnabled: true,
-        images: true,
-        externalUrl: true,
-        category: { select: { name: true } },
-      },
-    }),
-    prisma.category.findMany({
-      orderBy: { sortOrder: "asc" },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        _count: { select: { products: { where: { isActive: true } } } },
-      },
-    }),
-  ]);
+  try {
+    const [rawProducts, rawCategories] = await Promise.all([
+      prisma.product.findMany({
+        where: { isActive: true },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          name: true,
+          nameEn: true,
+          slug: true,
+          price: true,
+          image: true,
+          galleryEnabled: true,
+          images: true,
+          externalUrl: true,
+          category: { select: { name: true, nameEn: true } },
+        },
+      }),
+      prisma.category.findMany({
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          name: true,
+          nameEn: true,
+          slug: true,
+          _count: { select: { products: { where: { isActive: true } } } },
+        },
+      }),
+    ]);
 
-  const products: ProductCardData[] = rawProducts.map((p) => ({
-    id: p.id,
-    name: p.name,
-    slug: p.slug,
-    price: p.price,
-    image: p.image,
-    galleryEnabled: p.galleryEnabled,
-    images: p.images,
-    category: p.category.name,
-    externalUrl: p.externalUrl,
-  }));
+    products = rawProducts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      nameEn: p.nameEn,
+      slug: p.slug,
+      price: p.price,
+      image: p.image,
+      galleryEnabled: p.galleryEnabled,
+      images: p.images,
+      category: p.category.name,
+      categoryEn: p.category.nameEn,
+      externalUrl: p.externalUrl,
+    }));
 
-  const categories = rawCategories.map((c) => ({
-    id: c.id,
-    name: c.name,
-    slug: c.slug,
-    _count: { products: c._count.products },
-  }));
+    categories = rawCategories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      nameEn: c.nameEn,
+      slug: c.slug,
+      _count: { products: c._count.products },
+    }));
+  } catch {
+    const [rawProducts, rawCategories] = await Promise.all([
+      prisma.product.findMany({
+        where: { isActive: true },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          price: true,
+          image: true,
+          galleryEnabled: true,
+          images: true,
+          externalUrl: true,
+          category: { select: { name: true } },
+        },
+      }),
+      prisma.category.findMany({
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          _count: { select: { products: { where: { isActive: true } } } },
+        },
+      }),
+    ]);
+
+    products = rawProducts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      nameEn: null,
+      slug: p.slug,
+      price: p.price,
+      image: p.image,
+      galleryEnabled: p.galleryEnabled,
+      images: p.images,
+      category: p.category.name,
+      categoryEn: null,
+      externalUrl: p.externalUrl,
+    }));
+
+    categories = rawCategories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      nameEn: null,
+      slug: c.slug,
+      _count: { products: c._count.products },
+    }));
+  }
 
   return (
     <Suspense fallback={<div className="min-h-screen bg-white" />}>

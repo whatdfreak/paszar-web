@@ -22,6 +22,15 @@
   --font-mono: var(--font-geist-mono);
 }
 
+:root {
+  --kemenimipas-navy: #07213D;
+  --kemenimipas-blue: #1B4965;
+  --kemenimipas-slate: #64748B;
+  --kemenimipas-gold: #C89B3C;
+  --kemenimipas-gold-light: #EEBF63;
+  --kemenimipas-surface: #F4F6F9;
+}
+
 @layer base {
   html { scroll-behavior: smooth; }
 

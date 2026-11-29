@@ -37,6 +37,7 @@ interface Category {
 interface ProductData {
   id: string;
   name: string;
+  nameEn?: string | null;
   description: string;
   story: string | null;
   price: number;
@@ -207,6 +208,7 @@ export default function ProductFormClient({
 
   const [form, setForm] = useState({
     name: product?.name ?? "",
+    nameEn: product?.nameEn ?? "",
     description: product?.description ?? "",
     story: product?.story ?? "",
     price: product?.price?.toString() ?? "",
@@ -501,6 +503,7 @@ export default function ProductFormClient({
 
     const payload: CreateProductInput = {
       name: form.name.trim(),
+      nameEn: form.nameEn.trim() || null,
       description: form.description.trim(),
       story: form.story.trim() || undefined,
       price: Number(form.price),
@@ -622,7 +625,7 @@ export default function ProductFormClient({
               </h2>
 
               <FormField
-                label={t.productForm.nameLabel}
+                label={`${t.productForm.nameLabel} (Indonesia)`}
                 required
                 rightLabel={`${form.name.length}/120`}
                 error={fieldErrors.name}
@@ -634,6 +637,23 @@ export default function ProductFormClient({
                   onChange={handleField}
                   maxLength={120}
                   placeholder="Contoh: Tenun Ikat Motif Buna Timor"
+                  className={inputCls}
+                />
+              </FormField>
+
+              <FormField
+                label="Nama Produk (English / EN)"
+                hint="Opsional — otomatis ditampilkan saat pengunjung memilih bahasa English (EN)."
+                rightLabel={`${form.nameEn.length}/120`}
+                error={fieldErrors.nameEn}
+              >
+                <input
+                  type="text"
+                  name="nameEn"
+                  value={form.nameEn}
+                  onChange={handleField}
+                  maxLength={120}
+                  placeholder="Contoh: Handwoven Buna Ikat Timor Cloth (opsional)"
                   className={inputCls}
                 />
               </FormField>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Cormorant_Garamond, Inter } from "next/font/google";
+import NavigationProgress from "@/components/public/NavigationProgress";
 import "./globals.css";
 
 // ── Admin fonts (Geist) ─────────────────────────────────────
@@ -121,7 +122,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="id"
       className={`${geistSans.variable} ${geistMono.variable} ${cormorant.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <NavigationProgress />
+        {children}
+      </body>
     </html>
   );
 }

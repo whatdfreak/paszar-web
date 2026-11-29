@@ -10,8 +10,9 @@ const ContentSecurityPolicy = [
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https://via.placeholder.com https://placehold.co https://*.supabase.co https://*.supabase.in https://res.cloudinary.com https://flobakarya.com",
-  "connect-src 'self' https://*.supabase.co https://*.supabase.in",
+  "img-src 'self' data: blob: https://via.placeholder.com https://placehold.co https://*.supabase.co https://*.supabase.in https://res.cloudinary.com https://flobakarya.com https://*.basemaps.cartocdn.com",
+  "connect-src 'self' https://*.supabase.co https://*.supabase.in https://nominatim.openstreetmap.org",
+  "frame-src 'self' https://www.openstreetmap.org",
   "media-src 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
@@ -47,9 +48,9 @@ const sharedSecurityHeaders = [
     value: "strict-origin-when-cross-origin",
   },
   {
-    // Matikan fitur browser yang tidak dipakai
+    // Izinkan geolocation untuk domain sendiri, matikan fitur browser lain
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=()",
+    value: "camera=(), microphone=(), geolocation=(self), payment=()",
   },
   {
     // Cross-Origin Opener Policy — isolasi browsing context

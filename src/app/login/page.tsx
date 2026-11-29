@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { signIn } from "next-auth/react";
 import {
   Eye,
   EyeOff,
-  Building,
   AlertCircle,
   Loader2,
   ArrowRight,
@@ -93,10 +93,20 @@ export default function LoginPage() {
 
           <div className="relative z-10">
             <div className="inline-flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center">
-                <Building size={16} strokeWidth={2.2} className="text-white" />
-              </div>
-              <span className="text-base font-bold tracking-tight">PASzar</span>
+              <Image
+                src="/images/logos/kemenimipas-logo.png"
+                alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+                width={36}
+                height={36}
+                unoptimized
+                className="w-9 h-9 object-contain shrink-0"
+              />
+              <span
+                className="text-base tracking-[0.26em] uppercase font-normal text-white"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                PASZAR
+              </span>
             </div>
 
             <div className="mt-7">

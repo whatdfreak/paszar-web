@@ -11,6 +11,7 @@ export interface CartItem {
   price: number;    // snapshot harga (Rupiah penuh)
   image: string;    // URL gambar produk
   slug: string;     // slug produk (untuk link)
+  category?: string; // nama kategori produk (untuk aturan pengiriman barang besar)
   quantity: number;
 }
 
@@ -21,6 +22,7 @@ interface CartState {
 
   addItem: (item: Omit<CartItem, "quantity">, qty?: number) => void;
   removeItem: (id: string) => void;
+  removeItems: (ids: string[]) => void;
   updateQty: (id: string, quantity: number) => void;
   clearCart: () => void;
 
@@ -83,6 +85,10 @@ function sanitizeCartItems(raw: unknown): CartItem[] {
       slug: item.slug.trim().slice(0, 200),
       price: Math.trunc(priceNum),
       image: sanitizeImageUrl(item.image),
+      category:
+        typeof item.category === "string" && item.category.trim()
+          ? item.category.trim().slice(0, 100)
+          : undefined,
       quantity: clampQty(item.quantity),
     });
     if (valid.length >= MAX_CART_ITEMS) break;
@@ -127,6 +133,10 @@ export const useCartStore = create<CartState>()(
                 slug: item.slug.trim().slice(0, 200),
                 price: safePrice,
                 image: safeImage,
+                category:
+                  typeof item.category === "string" && item.category.trim()
+                    ? item.category.trim().slice(0, 100)
+                    : undefined,
                 quantity: safeQty,
               },
             ],
@@ -137,6 +147,14 @@ export const useCartStore = create<CartState>()(
         set((state) => ({
           items: state.items.filter((i) => i.id !== id),
         })),
+
+      removeItems: (ids) =>
+        set((state) => {
+          const toRemove = new Set(ids);
+          return {
+            items: state.items.filter((i) => !toRemove.has(i.id)),
+          };
+        }),
 
       updateQty: (id, quantity) =>
         set((state) => {

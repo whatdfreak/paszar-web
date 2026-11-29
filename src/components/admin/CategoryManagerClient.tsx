@@ -42,6 +42,7 @@ import {
 export interface CategoryRow {
   id: string;
   name: string;
+  nameEn?: string | null;
   slug: string;
   description: string | null;
   sortOrder: number;
@@ -85,6 +86,7 @@ function CategoryModal({
   const isEdit = Boolean(category);
   const [form, setForm] = useState({
     name: category?.name ?? "",
+    nameEn: category?.nameEn ?? "",
     description: category?.description ?? "",
     sortOrder:
       category?.sortOrder?.toString() ??
@@ -157,6 +159,7 @@ function CategoryModal({
         const payload: UpdateCategoryInput = {
           id: category.id,
           name: form.name.trim(),
+          nameEn: form.nameEn.trim() || null,
           description: form.description.trim() || undefined,
           sortOrder: Number(form.sortOrder),
         };
@@ -164,6 +167,7 @@ function CategoryModal({
       } else {
         const payload: CreateCategoryInput = {
           name: form.name.trim(),
+          nameEn: form.nameEn.trim() || null,
           description: form.description.trim() || undefined,
           sortOrder: Number(form.sortOrder),
         };
@@ -175,6 +179,7 @@ function CategoryModal({
         const updatedRow: CategoryRow = {
           id: result.data.id,
           name: result.data.name,
+          nameEn: result.data.nameEn,
           slug: result.data.slug,
           description: form.description.trim() || null,
           sortOrder: result.data.sortOrder,
@@ -241,7 +246,7 @@ function CategoryModal({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-slate-700">
-                Nama Kategori <span className="text-rose-500">*</span>
+                Nama Kategori (Indonesia) <span className="text-rose-500">*</span>
               </label>
               <span className="text-[11px] text-slate-400">
                 {form.name.length}/80
@@ -268,6 +273,26 @@ function CategoryModal({
                 {fieldErrors.name}
               </p>
             )}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Nama Kategori (English / EN)
+              </label>
+              <span className="text-[11px] text-slate-400">
+                {form.nameEn.length}/80
+              </span>
+            </div>
+            <input
+              type="text"
+              name="nameEn"
+              value={form.nameEn}
+              onChange={handleField}
+              maxLength={80}
+              placeholder="Contoh: Traditional Tenun (opsional)"
+              className={inputCls}
+            />
           </div>
 
           <div>

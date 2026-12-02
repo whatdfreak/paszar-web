@@ -17,7 +17,24 @@ export interface PlaceSuggestion {
   city: string;
   province: string;
   postalCode: string;
-  source: "google" | "photon" | "osm";
+  source: "google" | "arcgis" | "photon" | "osm";
+}
+
+interface ArcGisCandidateAttributes {
+  Addr_type?: string;
+  Type?: string;
+  PlaceName?: string;
+  Place_addr?: string;
+  City?: string;
+  Region?: string;
+  Postal?: string;
+}
+
+interface ArcGisCandidate {
+  address?: string;
+  location?: { x?: number; y?: number };
+  score?: number;
+  attributes?: ArcGisCandidateAttributes;
 }
 
 interface GooglePlaceAddressComponent {
@@ -152,14 +169,72 @@ async function queryGooglePlaces(
   }
 }
 
+async function queryArcGisPlaces(query: string): Promise<PlaceSuggestion[]> {
+  try {
+    const cleanQ = query.trim();
+    const url =
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates` +
+      `?SingleLine=${encodeURIComponent(cleanQ)}` +
+      `&location=123.607,-10.1772` +
+      `&searchExtent=123.40,-10.35,123.85,-9.95` +
+      `&countryCode=IDN` +
+      `&outFields=PlaceName,Place_addr,City,Region,Postal,Type,Addr_type` +
+      `&maxLocations=8&f=json`;
+
+    const res = await fetch(url, {
+      headers: { "User-Agent": "PASzar-Kupang/1.0" },
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as { candidates?: ArcGisCandidate[] };
+    const candidates = data.candidates ?? [];
+
+    const mapped: PlaceSuggestion[] = [];
+    for (let idx = 0; idx < candidates.length; idx++) {
+      const c = candidates[idx];
+      const lat = c.location?.y;
+      const lng = c.location?.x;
+      if (typeof lat !== "number" || typeof lng !== "number") continue;
+      if (typeof c.score === "number" && c.score < 60) continue;
+      // Pastikan titik tetap berada dalam wilayah Kota/Kabupaten Kupang & sekitarnya
+      if (lat < -10.45 || lat > -9.85 || lng < 123.3 || lng > 124.1) continue;
+
+      const attrs = c.attributes ?? {};
+      const title =
+        attrs.PlaceName?.trim() || c.address?.trim() || `Titik (${lat.toFixed(4)})`;
+      const placeAddr = attrs.Place_addr?.trim() || "";
+      const city = attrs.City?.trim() || "Kota Kupang";
+      const province = attrs.Region?.trim() || "Nusa Tenggara Timur";
+      const postalCode = extractPostal(attrs.Postal);
+      const subtitle =
+        placeAddr || `${city}, ${province}${attrs.Type ? ` · ${attrs.Type}` : ""}`;
+
+      mapped.push({
+        id: `a-${idx}-${lat.toFixed(5)}-${lng.toFixed(5)}`,
+        title,
+        subtitle,
+        fullAddress: placeAddr ? `${title}, ${placeAddr}` : title,
+        latitude: Number(lat.toFixed(6)),
+        longitude: Number(lng.toFixed(6)),
+        city,
+        province,
+        postalCode,
+        source: "arcgis",
+      });
+    }
+    return mapped;
+  } catch {
+    return [];
+  }
+}
+
 async function queryPhotonPlaces(query: string): Promise<PlaceSuggestion[]> {
   try {
-    const searchQ = query.toLowerCase().includes("kupang")
-      ? query
-      : `${query} Kupang`;
+    const cleanQ = query.trim();
     const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-      searchQ
-    )}&lat=-10.1772&lon=123.607&limit=6&bbox=123.45,-10.30,123.80,-10.00`;
+      cleanQ
+    )}&lat=-10.1772&lon=123.607&limit=8&bbox=123.45,-10.30,123.80,-10.00`;
     const res = await fetch(url, {
       headers: { "User-Agent": "PASzar-Kupang/1.0" },
       cache: "no-store",
@@ -258,9 +333,39 @@ async function queryNominatimPlaces(
   }
 }
 
+function scorePlaceRelevance(item: PlaceSuggestion, query: string): number {
+  const cleanQuery = query.trim().toLowerCase();
+  const titleLower = item.title.toLowerCase();
+  const combinedLower = `${item.title} ${item.subtitle}`.toLowerCase();
+  const tokens = cleanQuery.split(/\s+/).filter((t) => t.length >= 2);
+
+  let matchedTokens = 0;
+  for (const token of tokens) {
+    if (combinedLower.includes(token)) {
+      matchedTokens++;
+    }
+  }
+
+  let score = 0;
+  if (tokens.length > 0 && matchedTokens === tokens.length) {
+    score += 1000;
+  } else {
+    score += matchedTokens * 150;
+  }
+
+  if (titleLower === cleanQuery) score += 400;
+  else if (titleLower.includes(cleanQuery)) score += 220;
+  else if (combinedLower.includes(cleanQuery)) score += 120;
+
+  if (item.source === "arcgis") score += 25;
+  else if (item.source === "photon") score += 10;
+
+  return score;
+}
+
 /**
  * Mencari lokasi & POI di area Kupang menggunakan Google Places API (jika tersedia),
- * atau fallback paralel ke Photon (Komoot) + OpenStreetMap Nominatim.
+ * atau gabungan paralel ArcGIS World Geocoding + Photon (Komoot) + OpenStreetMap Nominatim.
  */
 export async function searchKupangPlaces(rawInput: {
   query: string;
@@ -291,25 +396,34 @@ export async function searchKupangPlaces(rawInput: {
     }
   }
 
-  const [photonSettled, osmSettled] = await Promise.allSettled([
+  const [arcgisSettled, photonSettled, osmSettled] = await Promise.allSettled([
+    queryArcGisPlaces(query),
     queryPhotonPlaces(query),
     queryNominatimPlaces(query, lang),
   ]);
 
   const combined: PlaceSuggestion[] = [
+    ...(arcgisSettled.status === "fulfilled" ? arcgisSettled.value : []),
     ...(photonSettled.status === "fulfilled" ? photonSettled.value : []),
     ...(osmSettled.status === "fulfilled" ? osmSettled.value : []),
   ];
 
+  combined.sort(
+    (a, b) => scorePlaceRelevance(b, query) - scorePlaceRelevance(a, query)
+  );
+
   const seenCoords = new Set<string>();
+  const seenTitles = new Set<string>();
   const deduped: PlaceSuggestion[] = [];
   for (const item of combined) {
     if (Number.isNaN(item.latitude) || Number.isNaN(item.longitude)) continue;
     const coordKey = `${item.latitude.toFixed(4)},${item.longitude.toFixed(4)}`;
-    if (seenCoords.has(coordKey)) continue;
+    const titleKey = item.title.trim().toLowerCase();
+    if (seenCoords.has(coordKey) || seenTitles.has(titleKey)) continue;
     seenCoords.add(coordKey);
+    seenTitles.add(titleKey);
     deduped.push(item);
-    if (deduped.length >= 6) break;
+    if (deduped.length >= 8) break;
   }
 
   return { success: true, results: deduped, provider: "osm" };

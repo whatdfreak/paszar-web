@@ -119,6 +119,7 @@ export default function LocationPicker({
   const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [placeResults, setPlaceResults] = useState<PlaceSuggestion[]>([]);
   const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
+  const [focusSeq, setFocusSeq] = useState(0);
 
   const hasCheckedPermissionRef = useRef(false);
   const latestValueRef = useRef(value);
@@ -188,6 +189,7 @@ export default function LocationPicker({
           latitude: lat,
           longitude: lng,
         });
+        setFocusSeq((n) => n + 1);
 
         await reverseGeocodeCoords(lat, lng);
         setLocating(false);
@@ -280,6 +282,7 @@ export default function LocationPicker({
       setPlaceSearchError(null);
       setGeoError(null);
       onChange({ ...latestValueRef.current, latitude: lat, longitude: lng });
+      setFocusSeq((n) => n + 1);
       setSearchingPlaces(true);
       await reverseGeocodeCoords(lat, lng);
       setSearchingPlaces(false);
@@ -355,6 +358,7 @@ export default function LocationPicker({
       latitude: place.latitude,
       longitude: place.longitude,
     });
+    setFocusSeq((n) => n + 1);
     onAutoAddressResolved?.({
       address: place.fullAddress,
       city: place.city,
@@ -607,6 +611,7 @@ export default function LocationPicker({
           <InteractivePinMap
             latitude={value.latitude}
             longitude={value.longitude}
+            focusSeq={focusSeq}
             lang={lang}
             onPinMove={(lat, lng) => void handleManualPinMove(lat, lng)}
           />

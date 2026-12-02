@@ -10,7 +10,7 @@ const ContentSecurityPolicy = [
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https://via.placeholder.com https://placehold.co https://*.supabase.co https://*.supabase.in https://res.cloudinary.com https://flobakarya.com https://*.basemaps.cartocdn.com",
+  "img-src 'self' data: blob: https://via.placeholder.com https://placehold.co https://*.supabase.co https://*.supabase.in https://res.cloudinary.com https://flobakarya.com https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
   "connect-src 'self' https://*.supabase.co https://*.supabase.in https://nominatim.openstreetmap.org",
   "frame-src 'self' https://www.openstreetmap.org",
   "media-src 'self'",

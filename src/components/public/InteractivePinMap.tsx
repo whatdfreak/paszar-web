@@ -8,13 +8,17 @@ interface InteractivePinMapProps {
   latitude: number;
   longitude: number;
   onPinMove: (lat: number, lng: number) => void;
+  focusSeq?: number;
   lang?: "id" | "en";
 }
+
+const DEFAULT_FOCUS_ZOOM = 18;
 
 export default function InteractivePinMap({
   latitude,
   longitude,
   onPinMove,
+  focusSeq = 0,
   lang = "id",
 }: InteractivePinMapProps) {
   const isEn = lang === "en";
@@ -22,6 +26,7 @@ export default function InteractivePinMap({
   const mapRef = useRef<LType.Map | null>(null);
   const onPinMoveRef = useRef(onPinMove);
   const isProgrammaticMoveRef = useRef(false);
+  const lastFocusSeqRef = useRef(focusSeq);
   const lastCoordsRef = useRef<{ lat: number; lng: number }>({
     lat: latitude,
     lng: longitude,
@@ -41,7 +46,8 @@ export default function InteractivePinMap({
 
       const map = L.map(containerRef.current, {
         center: [latitude, longitude],
-        zoom: 16,
+        zoom: DEFAULT_FOCUS_ZOOM,
+        maxZoom: 20,
         zoomControl: false,
         attributionControl: false,
       });
@@ -49,21 +55,26 @@ export default function InteractivePinMap({
       const cartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim();
       const osmUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
       const tileUrl = cartoKey
-        ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`
+        ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoKey)}`
         : osmUrl;
 
       const activeLayer = L.tileLayer(tileUrl, {
-        maxZoom: 19,
+        maxZoom: 20,
+        maxNativeZoom: cartoKey ? 18 : 19,
         ...(cartoKey ? { subdomains: "abcd" } : {}),
       }).addTo(map);
 
       if (cartoKey) {
+        let hasLoadedCartoTile = false;
         let switchedToFallback = false;
+        activeLayer.on("tileload", () => {
+          hasLoadedCartoTile = true;
+        });
         activeLayer.on("tileerror", () => {
-          if (switchedToFallback) return;
+          if (hasLoadedCartoTile || switchedToFallback) return;
           switchedToFallback = true;
           map.removeLayer(activeLayer);
-          L.tileLayer(osmUrl, { maxZoom: 19 }).addTo(map);
+          L.tileLayer(osmUrl, { maxZoom: 20, maxNativeZoom: 19 }).addTo(map);
         });
       }
 
@@ -109,18 +120,25 @@ export default function InteractivePinMap({
     const map = mapRef.current;
     if (!map) return;
     const prev = lastCoordsRef.current;
-    if (
-      Math.abs(latitude - prev.lat) < 0.00001 &&
-      Math.abs(longitude - prev.lng) < 0.00001
-    ) {
+    const coordsChanged =
+      Math.abs(latitude - prev.lat) >= 0.00001 ||
+      Math.abs(longitude - prev.lng) >= 0.00001;
+    const focusTriggered = focusSeq !== lastFocusSeqRef.current;
+
+    if (!coordsChanged && !focusTriggered) {
       return;
     }
+
     lastCoordsRef.current = { lat: latitude, lng: longitude };
+    lastFocusSeqRef.current = focusSeq;
     isProgrammaticMoveRef.current = true;
-    map.setView([latitude, longitude], Math.max(map.getZoom(), 16), {
+    const nextZoom = focusTriggered
+      ? DEFAULT_FOCUS_ZOOM
+      : Math.max(map.getZoom(), DEFAULT_FOCUS_ZOOM);
+    map.setView([latitude, longitude], nextZoom, {
       animate: true,
     });
-  }, [latitude, longitude]);
+  }, [latitude, longitude, focusSeq]);
 
   const handleZoom = (delta: number) => {
     const map = mapRef.current;

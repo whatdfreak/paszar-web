@@ -333,8 +333,8 @@ export default function CheckoutClient({
   const submittedIsPickup = isPickupPaymentMethod(submittedMethod);
 
   return (
-    <div className="bg-white min-h-screen pt-24 pb-20">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
+    <div className="bg-white min-h-screen pt-20 sm:pt-24 pb-16 sm:pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top Breadcrumb + Page Title */}
         <div className="border-b border-stone-200 pb-6 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -364,7 +364,7 @@ export default function CheckoutClient({
         </div>
 
         {/* Clean 2-Step Checkout Progress Bar */}
-        <div className="flex items-center gap-6 border-b border-stone-100 pb-5 mb-9 text-[11px] uppercase tracking-[0.16em]">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-6 border-b border-stone-100 pb-5 mb-9 text-[11px] uppercase tracking-[0.16em]">
           <div
             className={`flex items-center gap-2.5 ${
               step === 1 ? "text-stone-900 font-medium" : "text-stone-400"
@@ -402,7 +402,15 @@ export default function CheckoutClient({
 
         {/* Empty Cart State */}
         {step === 1 && items.length === 0 && (
-          <div className="max-w-lg mx-auto py-16 text-center border border-stone-200 bg-stone-50 px-6">
+          <div className="max-w-lg mx-auto py-14 sm:py-16 text-center border border-stone-200 bg-stone-50 px-6">
+            <Image
+              src="/images/mascots/dola.webp"
+              alt="Maskot Dola Kemenimipas NTT"
+              width={160}
+              height={224}
+              className="w-24 h-32 object-contain mx-auto mb-5"
+              sizes="96px"
+            />
             <h2
               className="text-2xl font-light text-stone-900 mb-2"
               style={{ fontFamily: "var(--font-display)" }}

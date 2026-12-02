@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import { useEffectiveLang } from "@/components/public/LangHydrator";
 
 interface DolaKolaBadgeProps {
   variant?: "dark" | "light";
@@ -9,55 +12,69 @@ export default function DolaKolaBadge({
   variant = "light",
   compact = false,
 }: DolaKolaBadgeProps) {
+  const lang = useEffectiveLang();
+  const isEn = lang === "en";
   const isDark = variant === "dark";
 
   return (
     <div
-      className={`flex items-center gap-4 border p-3.5 ${
+      className={`flex flex-col sm:flex-row items-center gap-4 sm:gap-5 border p-5 text-center sm:text-left ${
         isDark
-          ? "bg-[#1B4965]/40 border-[#C89B3C]/50 text-white"
-          : "bg-white border-stone-200 text-[#07213D]"
+          ? "bg-[#0B2542]/75 border-[#C89B3C]/45 text-white"
+          : "bg-white border-stone-200 text-stone-900"
       }`}
     >
-      <div
-        className={`relative shrink-0 overflow-hidden border ${
-          compact ? "w-24 h-16" : "w-28 h-20"
-        } ${
-          isDark
-            ? "bg-white/95 border-[#C89B3C]/60"
-            : "bg-stone-50 border-stone-200"
-        }`}
-      >
+      <div className="flex items-end justify-center gap-2 shrink-0">
         <Image
-          src="/images/mascots/dola-kola.svg"
-          alt="Maskot Dola & Kola Kemenimipas Kupang"
-          fill
-          className="object-contain p-1"
-          sizes="120px"
+          src="/images/mascots/dola.webp"
+          alt="Maskot Dola Kemenimipas NTT"
+          width={140}
+          height={196}
+          className={
+            compact
+              ? "w-14 h-20 object-contain"
+              : "w-16 h-24 sm:w-[74px] sm:h-[104px] object-contain"
+          }
+          sizes="80px"
+        />
+        <Image
+          src="/images/mascots/kola.webp"
+          alt="Maskot Kola Kemenimipas NTT"
+          width={140}
+          height={196}
+          className={
+            compact
+              ? "w-14 h-20 object-contain"
+              : "w-16 h-24 sm:w-[74px] sm:h-[104px] object-contain"
+          }
+          sizes="80px"
         />
       </div>
 
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-1.5">
         <p
-          className={`text-[10px] uppercase tracking-[0.2em] font-medium ${
+          className={`text-[10px] uppercase tracking-[0.22em] font-medium ${
             isDark ? "text-[#EEBF63]" : "text-[#C89B3C]"
           }`}
         >
-          Ikon Kemenimipas Kupang
+          {isEn ? "Official NTT Ambassadors" : "Ikon Kemenimipas NTT"}
         </p>
         <p
-          className={`text-sm font-normal leading-snug ${
+          className={`text-base font-normal leading-snug ${
             isDark ? "text-white" : "text-[#07213D]"
           }`}
+          style={{ fontFamily: "var(--font-display)" }}
         >
           Dola &amp; Kola
         </p>
         <p
-          className={`text-[11px] font-light leading-snug ${
+          className={`text-xs font-light leading-relaxed ${
             isDark ? "text-slate-200" : "text-stone-500"
           }`}
         >
-          Sahabat pelayanan &amp; pembinaan karya warga binaan NTT.
+          {isEn
+            ? "Official public service & artisan empowerment ambassadors of East Nusa Tenggara."
+            : "Sahabat pelayanan & pembinaan karya warga binaan Nusa Tenggara Timur."}
         </p>
       </div>
     </div>

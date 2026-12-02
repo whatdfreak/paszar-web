@@ -128,6 +128,35 @@ const LANG_CHOICES: readonly { code: Lang; label: string }[] = [
   { code: "en", label: "English" },
 ];
 
+function NavTooltip({
+  label,
+  align = "center",
+  hidden = false,
+}: {
+  label: string;
+  align?: "center" | "right";
+  hidden?: boolean;
+}) {
+  return (
+    <span
+      role="tooltip"
+      className={`hidden lg:block absolute top-full mt-1.5 z-50 pointer-events-none select-none ${
+        align === "right" ? "right-0" : "left-1/2 -translate-x-1/2"
+      }`}
+    >
+      <span
+        className={`block origin-top bg-white border border-stone-200 text-stone-700 px-2.5 py-1 text-[11px] tracking-[0.02em] font-normal whitespace-nowrap leading-none transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          hidden
+            ? "opacity-0 -translate-y-1 scale-[0.95]"
+            : "opacity-0 -translate-y-1 scale-[0.95] group-hover/tip:delay-75 group-hover/tip:opacity-100 group-hover/tip:translate-y-0 group-hover/tip:scale-100"
+        }`}
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
 export default function Header({
   searchProducts = [],
 }: {
@@ -136,6 +165,8 @@ export default function Header({
   const pathname = usePathname();
   const router = useRouter();
   const isHomePage = pathname === "/" || pathname === "/en" || pathname === "/id";
+  const isCatalogPage = pathname === "/katalog" || pathname.startsWith("/katalog/");
+  const hasDarkTopBanner = isHomePage || isCatalogPage;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -150,7 +181,7 @@ export default function Header({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
-  const [isScrolled, setIsScrolled] = useState(!isHomePage);
+  const [isScrolled, setIsScrolled] = useState(!hasDarkTopBanner);
 
   const headerRef = useRef<HTMLElement>(null);
   const langMenuRef = useRef<HTMLDivElement>(null);
@@ -166,17 +197,69 @@ export default function Header({
   const d = useDictionary();
 
   useEffect(() => {
-    const handleScroll = () => {
-      if (isHomePage) {
-        setIsScrolled(window.scrollY > window.innerHeight * 0.8);
-      } else {
-        setIsScrolled(true);
+    if (!hasDarkTopBanner) return;
+
+    if (isCatalogPage) {
+      let observer: IntersectionObserver | null = null;
+      let mutationObs: MutationObserver | null = null;
+
+      const attachBannerObserver = () => {
+        const banner = document.getElementById("catalog-top-banner");
+        if (!banner || typeof IntersectionObserver === "undefined") return false;
+
+        observer = new IntersectionObserver(
+          ([entry]) => {
+            const next = !entry.isIntersecting;
+            setIsScrolled((prev) => (prev === next ? prev : next));
+          },
+          {
+            rootMargin: "-56px 0px 0px 0px",
+            threshold: 0,
+          }
+        );
+        observer.observe(banner);
+        return true;
+      };
+
+      if (!attachBannerObserver()) {
+        mutationObs = new MutationObserver(() => {
+          if (attachBannerObserver() && mutationObs) {
+            mutationObs.disconnect();
+            mutationObs = null;
+          }
+        });
+        mutationObs.observe(document.body, { childList: true, subtree: true });
       }
+
+      return () => {
+        observer?.disconnect();
+        mutationObs?.disconnect();
+      };
+    }
+
+    let rafId = 0;
+    const updateScrollState = () => {
+      rafId = 0;
+      const next = window.scrollY > window.innerHeight * 0.8;
+      setIsScrolled((prev) => (prev === next ? prev : next));
     };
-    window.addEventListener("scroll", handleScroll);
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [isHomePage]);
+
+    const handleScroll = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateScrollState);
+    };
+
+    rafId = window.requestAnimationFrame(updateScrollState);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pageshow", handleScroll);
+    window.addEventListener("resize", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pageshow", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
+  }, [hasDarkTopBanner, isCatalogPage]);
 
   useEffect(() => {
     return () => {
@@ -214,7 +297,7 @@ export default function Header({
   }, [langMenuOpen, searchOpen, ticketOpen]);
 
   const isTransparent =
-    isHomePage && !isScrolled && !searchOpen && !ticketOpen && !mobileMenuOpen;
+    hasDarkTopBanner && !isScrolled && !searchOpen && !ticketOpen && !mobileMenuOpen;
 
   const navLinks = [
     { label: d.header.nav.home, href: "/" },
@@ -359,18 +442,20 @@ export default function Header({
   const matchingProducts =
     !isSearching && normalizedDebounced
       ? searchProducts
-          .filter(
-            (p) =>
-              p.name.toLowerCase().includes(normalizedDebounced) ||
-              (p.nameEn ?? "").toLowerCase().includes(normalizedDebounced) ||
-              p.category.toLowerCase().includes(normalizedDebounced) ||
-              (p.categoryEn ?? "").toLowerCase().includes(normalizedDebounced)
-          )
-          .slice(0, 6)
+        .filter(
+          (p) =>
+            p.name.toLowerCase().includes(normalizedDebounced) ||
+            (p.nameEn ?? "").toLowerCase().includes(normalizedDebounced) ||
+            p.category.toLowerCase().includes(normalizedDebounced) ||
+            (p.categoryEn ?? "").toLowerCase().includes(normalizedDebounced)
+        )
+        .slice(0, 6)
       : [];
 
   const headerBg = isTransparent
-    ? "bg-transparent border-transparent"
+    ? isCatalogPage
+      ? "bg-[#07213D]/25 backdrop-blur-sm border-transparent"
+      : "bg-transparent border-transparent"
     : "bg-white/95 backdrop-blur-md border-b border-stone-200";
   const iconColor = isTransparent
     ? "text-white hover:text-[#EEBF63]"
@@ -393,41 +478,30 @@ export default function Header({
       }}
       className={`fixed w-full top-0 z-50 transition-colors duration-300 ${headerBg}`}
     >
-      <div className="max-w-7xl mx-auto px-6 lg:px-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
         <div className="flex items-center justify-between lg:grid lg:grid-cols-3 h-14">
-          {/* Logo + Official Kemenimipas & Pemasyarakatan Emblems (Left) */}
+          {/* Logo + Official Kemenimipas Emblem (Left) */}
           <Link
             href="/"
             onClick={(e) => handleNavClick(e, "/")}
-            className={`lg:justify-self-start flex items-center gap-2.5 transition-colors duration-300 ${brandColor}`}
+            className={`lg:justify-self-start flex items-center gap-2 sm:gap-2.5 transition-colors duration-300 ${brandColor}`}
           >
-            <span className="flex items-center gap-1.5 shrink-0">
-              <Image
-                src="/images/logos/kemenimipas-logo.png"
-                alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
-                width={32}
-                height={32}
-                unoptimized
-                className="w-7 h-7 object-contain shrink-0"
-              />
-              <Image
-                src="/images/logos/pemasyarakatan-logo.svg"
-                alt="Logo Pemasyarakatan"
-                width={32}
-                height={32}
-                className="w-7 h-7 object-contain shrink-0"
-              />
-            </span>
+            <Image
+              src="/images/logos/kemenimipas-logo.png"
+              alt="Logo Kementerian Imigrasi dan Pemasyarakatan RI"
+              width={32}
+              height={32}
+              unoptimized
+              className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0"
+            />
             <span
-              className={`h-4 w-px ${
-                isTransparent ? "bg-white/35" : "bg-stone-300"
-              }`}
+              className={`h-4 w-px ${isTransparent ? "bg-white/35" : "bg-stone-300"
+                }`}
               aria-hidden="true"
             />
             <span
-              className={`text-base lg:text-lg tracking-[0.28em] uppercase ${
-                isTransparent ? "font-normal" : "font-light"
-              }`}
+              className={`text-sm sm:text-base lg:text-lg tracking-[0.22em] sm:tracking-[0.28em] uppercase ${isTransparent ? "font-normal" : "font-light"
+                }`}
               style={{ fontFamily: "var(--font-display)" }}
             >
               {d.header.brand}
@@ -445,105 +519,113 @@ export default function Header({
               >
                 {link.label}
                 <span
-                  className={`absolute -bottom-1 left-1/2 w-0 h-[1.5px] -translate-x-1/2 transition-all duration-300 group-hover:w-[calc(100%-0.2em)] ${
-                    isTransparent ? "bg-[#EEBF63]" : "bg-[#C89B3C]"
-                  }`}
+                  className={`absolute -bottom-1 left-1/2 w-0 h-[1.5px] -translate-x-1/2 transition-all duration-300 group-hover:w-[calc(100%-0.2em)] ${isTransparent ? "bg-[#EEBF63]" : "bg-[#C89B3C]"
+                    }`}
                 />
               </Link>
             ))}
           </nav>
 
           {/* Right Utility Cluster */}
-          <div className="flex items-center justify-end gap-5 lg:justify-self-end">
+          <div className="flex items-center justify-end gap-4 lg:gap-5 lg:justify-self-end">
             {/* Search Box Toggle */}
-            <button
-              type="button"
-              onClick={handleToggleSearch}
-              aria-label={d.header.search}
-              aria-expanded={searchOpen}
-              className={`transition-colors duration-300 cursor-pointer ${iconColor}`}
-            >
-              <svg
-                className="w-[17px] h-[17px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
-                />
-              </svg>
-            </button>
-
-            {/* Ticket Tracking Icon Toggle */}
-            <button
-              type="button"
-              onClick={handleToggleTicket}
-              aria-label={d.header.trackTicket}
-              aria-expanded={ticketOpen}
-              title={d.header.trackTicket}
-              className={`transition-colors duration-300 cursor-pointer ${iconColor}`}
-            >
-              <svg
-                className="w-[17px] h-[17px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z"
-                />
-              </svg>
-            </button>
-
-            {/* Flag + Language Selector */}
-            <div ref={langMenuRef} className="relative select-none">
+            <div className="relative group/tip h-8 inline-flex items-center">
               <button
                 type="button"
-                disabled={isTextMorphing}
-                onClick={() => {
-                  setLangMenuOpen((open) => !open);
-                  setSearchOpen(false);
-                }}
-                aria-haspopup="menu"
-                aria-expanded={langMenuOpen}
-                aria-label="Language"
-                className={`inline-flex items-center gap-1.5 py-1 transition-colors duration-300 cursor-pointer disabled:opacity-50 ${iconColor}`}
+                onClick={handleToggleSearch}
+                aria-label={d.header.search}
+                aria-expanded={searchOpen}
+                className={`inline-flex items-center justify-center transition-colors duration-300 cursor-pointer ${iconColor}`}
               >
-                {lang === "id" ? <FlagID /> : <FlagEN />}
-                <span className="text-[10px] tracking-[0.14em] uppercase font-normal leading-none">
-                  {lang.toUpperCase()}
-                </span>
                 <svg
-                  className={`w-2.5 h-2.5 shrink-0 transition-transform duration-200 ${
-                    langMenuOpen ? "rotate-180" : ""
-                  }`}
+                  className="w-[17px] h-[17px]"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={1.8}
+                  strokeWidth={1.5}
                   viewBox="0 0 24 24"
                   aria-hidden="true"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                  />
                 </svg>
               </button>
+              <NavTooltip label={d.header.search} hidden={searchOpen} />
+            </div>
+
+            {/* Ticket Tracking Icon Toggle */}
+            <div className="hidden lg:inline-flex relative group/tip h-8 items-center">
+              <button
+                type="button"
+                onClick={handleToggleTicket}
+                aria-label={d.header.trackTicket}
+                aria-expanded={ticketOpen}
+                className={`inline-flex items-center justify-center transition-colors duration-300 cursor-pointer ${iconColor}`}
+              >
+                <svg
+                  className="w-[17px] h-[17px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z"
+                  />
+                </svg>
+              </button>
+              <NavTooltip label={d.header.trackTicket} hidden={ticketOpen} />
+            </div>
+
+            {/* Flag + Language Selector */}
+            <div ref={langMenuRef} className="hidden lg:block relative select-none">
+              <div className="relative group/tip h-8 inline-flex items-center">
+                <button
+                  type="button"
+                  disabled={isTextMorphing}
+                  onClick={() => {
+                    setLangMenuOpen((open) => !open);
+                    setSearchOpen(false);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={langMenuOpen}
+                  aria-label="Language"
+                  className={`inline-flex items-center gap-1.5 py-1 transition-colors duration-300 cursor-pointer disabled:opacity-50 ${iconColor}`}
+                >
+                  {lang === "id" ? <FlagID /> : <FlagEN />}
+                  <span className="text-[10px] tracking-[0.14em] uppercase font-normal leading-none">
+                    {lang.toUpperCase()}
+                  </span>
+                  <svg
+                    className={`w-2.5 h-2.5 shrink-0 transition-transform duration-200 ${langMenuOpen ? "rotate-180" : ""
+                      }`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                  </svg>
+                </button>
+                <NavTooltip
+                  label={lang === "en" ? "Language" : "Bahasa"}
+                  hidden={langMenuOpen}
+                />
+              </div>
 
               <div
                 role="menu"
                 aria-hidden={!langMenuOpen}
-                className={`absolute right-0 mt-2.5 w-36 bg-white border border-stone-200 rounded-none z-50 py-1 origin-top-right transition-all duration-200 ease-out ${
-                  langMenuOpen
-                    ? "opacity-100 scale-100 translate-y-0 pointer-events-auto"
-                    : "opacity-0 scale-95 -translate-y-1.5 pointer-events-none"
-                }`}
+                className={`absolute right-0 mt-2.5 w-36 bg-white border border-stone-200 rounded-none z-50 py-1 origin-top-right transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${langMenuOpen
+                  ? "opacity-100 scale-100 translate-y-0 pointer-events-auto"
+                  : "opacity-0 scale-95 -translate-y-1.5 pointer-events-none"
+                  }`}
               >
                 {LANG_CHOICES.map((opt) => {
                   const active = lang === opt.code;
@@ -556,11 +638,10 @@ export default function Header({
                       tabIndex={langMenuOpen ? 0 : -1}
                       disabled={isTextMorphing}
                       onClick={() => handleSelectLang(opt.code)}
-                      className={`w-full flex items-center justify-between px-3.5 py-2 text-left transition-colors duration-200 cursor-pointer disabled:opacity-50 ${
-                        active
-                          ? "bg-stone-50 text-stone-900"
-                          : "text-stone-600 hover:bg-stone-50 hover:text-stone-900"
-                      }`}
+                      className={`w-full flex items-center justify-between px-3.5 py-2 text-left transition-colors duration-200 cursor-pointer disabled:opacity-50 ${active
+                        ? "bg-stone-50 text-stone-900"
+                        : "text-stone-600 hover:bg-stone-50 hover:text-stone-900"
+                        }`}
                     >
                       <span className="flex items-center gap-2.5">
                         {opt.code === "id" ? <FlagID /> : <FlagEN />}
@@ -581,32 +662,35 @@ export default function Header({
             </div>
 
             {/* Cart */}
-            <button
-              type="button"
-              onClick={toggleCart}
-              aria-label={d.header.cart}
-              className={`relative transition-colors duration-300 cursor-pointer ${iconColor}`}
-            >
-              <svg
-                className="w-[17px] h-[17px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+            <div className="relative group/tip h-8 inline-flex items-center">
+              <button
+                type="button"
+                onClick={toggleCart}
+                aria-label={d.header.cart}
+                className={`relative transition-colors duration-300 cursor-pointer ${iconColor}`}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z"
-                />
-              </svg>
-              {count > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-stone-900 text-white text-[9px] flex items-center justify-center font-normal">
-                  {count}
-                </span>
-              )}
-            </button>
+                <svg
+                  className="w-[17px] h-[17px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z"
+                  />
+                </svg>
+                {count > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-stone-900 text-white text-[9px] flex items-center justify-center font-normal">
+                    {count}
+                  </span>
+                )}
+              </button>
+              <NavTooltip label={d.header.cart} align="right" />
+            </div>
 
             {/* Mobile Menu Button */}
             <button
@@ -637,11 +721,10 @@ export default function Header({
       {/* Smooth-Transition Search Drawer Panel (Mounted continuously for open & close animation) */}
       <div
         aria-hidden={!searchOpen}
-        className={`transition-all duration-300 ease-out overflow-hidden bg-white ${
-          searchOpen
-            ? "max-h-[560px] opacity-100 translate-y-0 border-t border-stone-200 pointer-events-auto"
-            : "max-h-0 opacity-0 -translate-y-2 border-t border-transparent pointer-events-none"
-        }`}
+        className={`transition-all duration-300 ease-out overflow-hidden bg-white ${searchOpen
+          ? "max-h-[560px] opacity-100 translate-y-0 border-t border-stone-200 pointer-events-auto"
+          : "max-h-0 opacity-0 -translate-y-2 border-t border-transparent pointer-events-none"
+          }`}
       >
         <div className="max-w-4xl mx-auto px-6 lg:px-8 py-6">
           <div className="flex items-center justify-between mb-3">
@@ -846,11 +929,10 @@ export default function Header({
       {/* Ticket Tracking Dropdown Drawer (Matches Search Drawer Styling & Animation) */}
       <div
         aria-hidden={!ticketOpen}
-        className={`transition-all duration-300 ease-out overflow-hidden bg-white ${
-          ticketOpen
-            ? "max-h-[560px] opacity-100 translate-y-0 border-t border-stone-200 pointer-events-auto"
-            : "max-h-0 opacity-0 -translate-y-2 border-t border-transparent pointer-events-none"
-        }`}
+        className={`transition-all duration-300 ease-out overflow-hidden bg-white ${ticketOpen
+          ? "max-h-[560px] opacity-100 translate-y-0 border-t border-stone-200 pointer-events-auto"
+          : "max-h-0 opacity-0 -translate-y-2 border-t border-transparent pointer-events-none"
+          }`}
       >
         <div className="max-w-4xl mx-auto px-6 lg:px-8 py-6">
           <div className="flex items-center justify-between mb-3">
@@ -1000,7 +1082,7 @@ export default function Header({
       {/* Mobile Menu */}
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-stone-200 animate-fade-in">
-          <div className="px-6 py-7 space-y-4 bg-white">
+          <div className="px-5 py-6 space-y-3.5 bg-white">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -1012,15 +1094,38 @@ export default function Header({
               </Link>
             ))}
 
+            <div className="pt-3 border-t border-stone-100">
+              <Link
+                href="/lacak"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 text-[11px] uppercase tracking-[0.2em] text-stone-700 hover:text-stone-900 font-normal transition-colors py-1.5"
+              >
+                <svg
+                  className="w-4 h-4 text-stone-500 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z"
+                  />
+                </svg>
+                <span>{d.header.trackTicket}</span>
+              </Link>
+            </div>
+
             <div className="pt-4 border-t border-stone-100 flex items-center gap-4 text-[11px] tracking-[0.12em]">
               <button
                 type="button"
                 onClick={() => handleSelectLang("id")}
-                className={`inline-flex items-center gap-1.5 transition-colors ${
-                  lang === "id"
-                    ? "text-stone-900 font-medium border-b border-[#BA7517] pb-0.5"
-                    : "text-stone-400 hover:text-stone-700 font-light"
-                }`}
+                className={`inline-flex items-center gap-1.5 transition-colors ${lang === "id"
+                  ? "text-stone-900 font-medium border-b border-[#BA7517] pb-0.5"
+                  : "text-stone-400 hover:text-stone-700 font-light"
+                  }`}
               >
                 <FlagID />
                 <span>Indonesia</span>
@@ -1029,11 +1134,10 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => handleSelectLang("en")}
-                className={`inline-flex items-center gap-1.5 transition-colors ${
-                  lang === "en"
-                    ? "text-stone-900 font-medium border-b border-[#BA7517] pb-0.5"
-                    : "text-stone-400 hover:text-stone-700 font-light"
-                }`}
+                className={`inline-flex items-center gap-1.5 transition-colors ${lang === "en"
+                  ? "text-stone-900 font-medium border-b border-[#BA7517] pb-0.5"
+                  : "text-stone-400 hover:text-stone-700 font-light"
+                  }`}
               >
                 <FlagEN />
                 <span>English</span>

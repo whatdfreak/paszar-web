@@ -80,15 +80,16 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-[820px] bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 animate-soft-enter">
         {/* Left Brand Panel */}
         <div className="md:col-span-5 bg-[#0B1C30] text-white p-7 md:p-8 flex flex-col justify-between relative overflow-hidden">
-          {/* Fine Grid Texture inside Dark Panel */}
+          <Image
+            src="/images/backgrounds/tenun-sumba-portrait.webp"
+            alt=""
+            fill
+            sizes="(max-width: 768px) 100vw, 360px"
+            className="object-cover object-center pointer-events-none select-none"
+          />
           <div
             aria-hidden="true"
-            className="absolute inset-0 opacity-[0.07] pointer-events-none"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
-              backgroundSize: "24px 24px",
-            }}
+            className="absolute inset-0 bg-gradient-to-b from-[#0B1C30]/80 via-[#0B1C30]/75 to-[#0B1C30]/90 pointer-events-none"
           />
 
           <div className="relative z-10">

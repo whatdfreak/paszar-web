@@ -46,13 +46,26 @@ export default function InteractivePinMap({
         attributionControl: false,
       });
 
-      L.tileLayer(
-        "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-        {
-          maxZoom: 19,
-          subdomains: "abcd",
-        }
-      ).addTo(map);
+      const cartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim();
+      const osmUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+      const tileUrl = cartoKey
+        ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`
+        : osmUrl;
+
+      const activeLayer = L.tileLayer(tileUrl, {
+        maxZoom: 19,
+        ...(cartoKey ? { subdomains: "abcd" } : {}),
+      }).addTo(map);
+
+      if (cartoKey) {
+        let switchedToFallback = false;
+        activeLayer.on("tileerror", () => {
+          if (switchedToFallback) return;
+          switchedToFallback = true;
+          map.removeLayer(activeLayer);
+          L.tileLayer(osmUrl, { maxZoom: 19 }).addTo(map);
+        });
+      }
 
       map.on("click", (e: LType.LeafletMouseEvent) => {
         map.panTo(e.latlng, { animate: true });
@@ -140,6 +153,28 @@ export default function InteractivePinMap({
         {isEn
           ? "Drag map or click to adjust pin"
           : "Geser peta atau klik untuk geser titik"}
+      </div>
+
+      {/* Legal CARTO + OpenStreetMap Attribution */}
+      <div className="absolute bottom-2 left-2.5 z-[400] bg-white/90 border border-stone-200 px-2 py-0.5 text-[9px] text-stone-500 leading-tight">
+        &copy;{" "}
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-stone-900 underline underline-offset-2"
+        >
+          OpenStreetMap
+        </a>{" "}
+        contributors &middot; &copy;{" "}
+        <a
+          href="https://carto.com/attributions"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-stone-900 underline underline-offset-2"
+        >
+          CARTO
+        </a>
       </div>
 
       {/* Clean Monochrome Zoom Controls */}

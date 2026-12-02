@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   trackOrderByTicket,
@@ -88,8 +89,8 @@ export default function OrderTrackingClient({
   const isCancelled = order?.status === "CANCELLED";
 
   return (
-    <div className="bg-white min-h-screen pt-24 pb-20">
-      <div className="max-w-3xl mx-auto px-6 lg:px-8">
+    <div className="bg-white min-h-screen pt-20 sm:pt-24 pb-16 sm:pb-20">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Minimal Top Breadcrumb */}
         <nav className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-stone-400 mb-5">
           <Link href="/" className="hover:text-stone-900 transition-colors">
@@ -145,10 +146,40 @@ export default function OrderTrackingClient({
           </div>
         )}
 
+        {!order && !error && !isPending && (
+          <div className="border border-stone-200 bg-stone-50/70 p-6 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-7 text-center sm:text-left">
+            <Image
+              src="/images/mascots/kola.webp"
+              alt="Maskot Kola Panduan Pelacakan Tiket"
+              width={160}
+              height={224}
+              className="w-24 h-32 sm:w-28 sm:h-36 object-contain shrink-0"
+              sizes="120px"
+            />
+            <div className="space-y-2">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-[#C89B3C] font-medium">
+                Panduan Pelacakan Tiket
+              </p>
+              <h2
+                className="text-lg font-normal text-stone-900"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Pantau Pesanan Anda Secara Real-Time
+              </h2>
+              <p className="text-xs text-stone-500 font-light leading-relaxed max-w-md">
+                Kode tiket (contoh:{" "}
+                <span className="font-mono text-stone-800">PZ-2611T-K7M9Q</span>)
+                otomatis diterbitkan setelah Anda membuat pesanan di halaman Checkout dan
+                dapat dicek kapan saja untuk memantau verifikasi pembayaran serta pengiriman.
+              </p>
+            </div>
+          </div>
+        )}
+
         {order && (
           <div className="space-y-6 animate-fade-in">
             {/* Ticket Summary Card */}
-            <div className="border border-stone-200 p-6 space-y-5">
+            <div className="border border-stone-200 p-4 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400">

@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
 import ProductCard, { type ProductCardData } from "@/components/public/ProductCard";
 import { useDictionary } from "@/hooks/useDictionary";
 import { useEffectiveLang } from "@/components/public/LangHydrator";
 import { translateCategoryName } from "@/lib/category-i18n";
 import PriceSlider from "@/components/public/PriceSlider";
-import { TENUN_SUMBA_DARK_BG } from "@/components/public/TenunSumbaPattern";
 
 const ITEMS_PER_PAGE = 12;
 const SKELETON_PRELOAD_MS = 100;
@@ -397,39 +397,66 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
 
           {isCategoryOpen && (
             <div className="animate-fade-in flex flex-col">
-              {categories.map((cat) => (
-                <label
-                  key={cat.id}
-                  className="flex items-center justify-between cursor-pointer group py-2 border-b border-stone-200"
-                >
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={currentCategories.includes(cat.name)}
-                      onChange={() =>
-                        isMobileMode
-                          ? toggleDraftCategory(cat.name)
-                          : toggleCategory(cat.name)
-                      }
-                      className="w-4 h-4 rounded-none border-stone-300 text-stone-900 focus:ring-stone-900 focus:ring-1 cursor-pointer transition-colors"
-                    />
-                    <span
-                      className={`text-sm transition-colors duration-200 ${
-                        currentCategories.includes(cat.name)
-                          ? "text-stone-900 font-normal"
-                          : "text-stone-500 group-hover:text-stone-900 font-light"
-                      }`}
-                    >
-                      {lang === "en" && cat.nameEn?.trim()
-                        ? cat.nameEn
-                        : translateCategoryName(cat.name, lang)}
+              {categories.map((cat) => {
+                const isSelected = currentCategories.includes(cat.name);
+                return (
+                  <label
+                    key={cat.id}
+                    className="flex items-center justify-between cursor-pointer group py-2 border-b border-stone-200"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="relative flex items-center justify-center shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() =>
+                            isMobileMode
+                              ? toggleDraftCategory(cat.name)
+                              : toggleCategory(cat.name)
+                          }
+                          className="peer sr-only"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`w-4 h-4 border flex items-center justify-center transition-colors duration-150 peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-stone-400 peer-focus-visible:outline-offset-2 ${
+                            isSelected
+                              ? "bg-stone-900 border-stone-900 text-white"
+                              : "bg-white border-stone-300 group-hover:border-stone-500 text-transparent"
+                          }`}
+                        >
+                          <svg
+                            className="w-2.5 h-2.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2.5}
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M4.5 12.75l6 6 9-13.5"
+                            />
+                          </svg>
+                        </span>
+                      </span>
+                      <span
+                        className={`text-sm transition-colors duration-200 ${
+                          isSelected
+                            ? "text-stone-900 font-normal"
+                            : "text-stone-500 group-hover:text-stone-900 font-light"
+                        }`}
+                      >
+                        {lang === "en" && cat.nameEn?.trim()
+                          ? cat.nameEn
+                          : translateCategoryName(cat.name, lang)}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-stone-300 font-light">
+                      {cat._count.products}
                     </span>
-                  </div>
-                  <span className="text-[11px] text-stone-300 font-light">
-                    {cat._count.products}
-                  </span>
-                </label>
-              ))}
+                  </label>
+                );
+              })}
             </div>
           )}
         </div>
@@ -583,15 +610,31 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
       <div className="bg-white min-h-screen">
         {/* Full-Bleed Header Directly Beneath Fixed Navbar (h-14) */}
         <div
+          id="catalog-top-banner"
           ref={catalogTopRef}
-          className="relative w-full overflow-hidden bg-gradient-to-r from-[#07213D] via-[#0E3156] to-[#1B4965] pt-14"
+          className="relative w-full overflow-hidden bg-[#07213D] border-b border-[#C89B3C]/40 pt-14"
         >
+          <Image
+            src="/images/backgrounds/tenun-sumba-landscape.webp"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="hidden sm:block object-cover object-center pointer-events-none select-none"
+          />
+          <Image
+            src="/images/backgrounds/tenun-sumba-portrait.webp"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="sm:hidden object-cover object-center pointer-events-none select-none"
+          />
           <div
             aria-hidden="true"
-            className="absolute inset-0 opacity-[0.14] pointer-events-none"
-            style={{ backgroundImage: TENUN_SUMBA_DARK_BG }}
+            className="absolute inset-0 bg-gradient-to-r from-[#07213D]/85 via-[#07213D]/70 to-[#07213D]/80 pointer-events-none"
           />
-          <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-6 md:py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-9 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h1
               className="text-2xl md:text-4xl font-light text-white tracking-tight"
               style={{ fontFamily: "var(--font-display)" }}
@@ -601,7 +644,7 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
 
             <form
               onSubmit={handleInlineSearchSubmit}
-              className="flex items-stretch w-full sm:w-96 border border-white/25 focus-within:border-white/65 bg-[#1B4965] transition-colors"
+              className="flex items-stretch w-full sm:w-96 border border-white/25 focus-within:border-[#EEBF63]/80 bg-[#07213D]/55 backdrop-blur-md transition-colors"
             >
               <div className="flex items-center pl-3.5 text-white/75">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
@@ -634,7 +677,7 @@ export default function KatalogClient({ products, categories }: KatalogClientPro
               <button
                 type="submit"
                 aria-label={dict.header.search}
-                className="px-4 border-l border-white/20 bg-[#1B4965] hover:bg-[#1B4965]/80 text-white text-[10px] uppercase tracking-[0.16em] font-normal transition-colors cursor-pointer flex items-center justify-center"
+                className="px-4 border-l border-white/20 bg-white/[0.06] hover:bg-white/15 text-white text-[10px] uppercase tracking-[0.16em] font-normal transition-colors cursor-pointer flex items-center justify-center"
               >
                 {dict.header.search}
               </button>

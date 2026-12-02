@@ -40,13 +40,6 @@ export default function Footer() {
                 unoptimized
                 className="w-8 h-8 object-contain shrink-0"
               />
-              <Image
-                src="/images/logos/pemasyarakatan-logo.svg"
-                alt="Logo Pemasyarakatan"
-                width={36}
-                height={36}
-                className="w-8 h-8 object-contain shrink-0"
-              />
               <span className="h-6 w-px bg-white/35" aria-hidden="true" />
               <p
                 className="text-xl tracking-[0.28em] uppercase font-light text-white"

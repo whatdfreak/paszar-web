@@ -11,7 +11,6 @@ import HeroImageFader from "@/components/public/HeroImageFader";
 import FeaturedCarousel from "@/components/public/FeaturedCarousel";
 import AnimatedSection from "@/components/public/AnimatedSection";
 import GuidanceScrollSection from "@/components/public/GuidanceScrollSection";
-import { TENUN_SUMBA_DARK_BG } from "@/components/public/TenunSumbaPattern";
 import DolaKolaBadge from "@/components/public/DolaKolaBadge";
 import type { ProductCardData } from "@/components/public/ProductCard";
 
@@ -97,7 +96,7 @@ export default function HomeClient({
 
         <div className="absolute inset-0 bg-gradient-to-r from-stone-950/55 via-stone-950/40 to-stone-950/20 z-[5]" />
 
-        <div className="relative z-10 w-full h-full min-h-[70vh] lg:min-h-screen flex flex-col justify-center max-w-7xl mx-auto px-6 lg:px-8 py-12 md:py-24">
+        <div className="relative z-10 w-full h-full min-h-[70vh] lg:min-h-screen flex flex-col justify-center max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 pt-24 pb-14 md:py-24">
           <div className="max-w-2xl">
             <p
               className="animate-hero-fade text-[11px] uppercase tracking-[0.3em] text-stone-200 font-normal mb-6 lg:mb-8"
@@ -106,7 +105,7 @@ export default function HomeClient({
               {d.hero.eyebrow}
             </p>
             <h1
-              className="animate-hero-fade text-4xl sm:text-5xl lg:text-[64px] font-normal text-white leading-[1.1] tracking-tight mb-6 lg:mb-8"
+              className="animate-hero-fade text-3xl sm:text-5xl lg:text-[64px] font-normal text-white leading-[1.1] tracking-tight mb-6 lg:mb-8"
               style={{ fontFamily: "var(--font-display)", animationDelay: "70ms" }}
             >
               {heroLines.map((line, i) => (
@@ -134,9 +133,17 @@ export default function HomeClient({
               </Link>
               <Link
                 href="#about"
-                className="text-[11px] uppercase tracking-[0.2em] text-stone-200 font-normal hover:text-white border-b border-stone-200 hover:border-white pb-0.5 transition-colors duration-300"
+                className="group relative inline-block text-[11px] uppercase tracking-[0.2em] text-stone-200 font-normal hover:text-white pb-1.5 transition-colors duration-300"
               >
                 {d.hero.story}
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-0 right-[0.2em] h-px bg-white/35"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-0 right-[0.2em] h-[1.5px] bg-white origin-center scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                />
               </Link>
             </div>
           </div>
@@ -228,16 +235,22 @@ export default function HomeClient({
         </AnimatedSection>
       </section>
 
-      {/* ===== TRUST BAR (Modern Kemenimipas Navy Gradient + Tenun Sumba) ===== */}
-      <section className="relative py-14 lg:py-16 bg-gradient-to-r from-[#07213D] via-[#0D2E52] to-[#1B4965] border-y border-[#C89B3C]/50 overflow-hidden">
+      {/* ===== TRUST BAR (Modern Kemenimipas Navy + Official Tenun Sumba) ===== */}
+      <section className="relative py-14 lg:py-16 bg-[#07213D] border-y border-[#C89B3C]/50 overflow-hidden">
+        <Image
+          src="/images/backgrounds/tenun-sumba-landscape.webp"
+          alt=""
+          fill
+          sizes="100vw"
+          className="object-cover object-center pointer-events-none select-none"
+        />
         <div
           aria-hidden="true"
-          className="absolute inset-0 opacity-[0.12] pointer-events-none"
-          style={{ backgroundImage: TENUN_SUMBA_DARK_BG }}
+          className="absolute inset-0 bg-[#07213D]/80 pointer-events-none"
         />
 
-        <AnimatedSection className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-6">
+        <AnimatedSection className="relative z-10 max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 lg:gap-6">
             {d.trust.map((item, i) => (
               <div key={item.title} className="text-center lg:text-left">
                 <div className="flex justify-center lg:justify-start text-[#EEBF63] mb-3">
@@ -258,7 +271,7 @@ export default function HomeClient({
 
       {/* ===== OFFICIAL PARTNERS + MASKOT DOLA & KOLA ===== */}
       <section id="partners" className="bg-stone-50 py-14 lg:py-16 border-t border-stone-200/70">
-        <AnimatedSection className="max-w-7xl mx-auto px-6 lg:px-8">
+        <AnimatedSection className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
           <div className="text-center max-w-xl mx-auto mb-12">
             <p className="text-[10px] uppercase tracking-[0.3em] text-[#C89B3C] font-normal mb-3">
               {d.partners.eyebrow}
@@ -271,7 +284,7 @@ export default function HomeClient({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-stone-200 border-y border-stone-200 bg-white">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y divide-stone-200 sm:divide-y-0 lg:divide-x lg:divide-stone-200 border-y border-stone-200 bg-white">
             {d.partners.items.map((partner) => (
               <div
                 key={partner.code}

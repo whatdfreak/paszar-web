@@ -1,10 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  searchKupangPlaces,
-  type PlaceSuggestion,
-} from "@/actions/location.actions";
 import InteractivePinMap from "@/components/public/InteractivePinMap";
 
 export interface LocationValue {
@@ -46,8 +42,6 @@ interface LocationPickerProps {
 
 type BrowserPermissionState = "unknown" | "prompt" | "granted" | "denied";
 
-const NEARBY_DEBOUNCE_MS = 350;
-
 function extractResolvedAddress(
   lat: number,
   lng: number,
@@ -83,23 +77,6 @@ function extractResolvedAddress(
   };
 }
 
-function parseGoogleMapsCoords(input: string): { lat: number; lng: number } | null {
-  const trimmed = input.trim();
-  const atMatch = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (atMatch) {
-    return { lat: parseFloat(atMatch[1]), lng: parseFloat(atMatch[2]) };
-  }
-  const qMatch = trimmed.match(/[?&](?:q|query)=(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (qMatch) {
-    return { lat: parseFloat(qMatch[1]), lng: parseFloat(qMatch[2]) };
-  }
-  const rawMatch = trimmed.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
-  if (rawMatch) {
-    return { lat: parseFloat(rawMatch[1]), lng: parseFloat(rawMatch[2]) };
-  }
-  return null;
-}
-
 export default function LocationPicker({
   value,
   onChange,
@@ -114,27 +91,14 @@ export default function LocationPicker({
   const [permissionState, setPermissionState] =
     useState<BrowserPermissionState>("unknown");
   const [geoError, setGeoError] = useState<string | null>(null);
-
-  const [placeQuery, setPlaceQuery] = useState("");
-  const [searchingPlaces, setSearchingPlaces] = useState(false);
-  const [placeResults, setPlaceResults] = useState<PlaceSuggestion[]>([]);
-  const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
   const [focusSeq, setFocusSeq] = useState(0);
 
   const hasCheckedPermissionRef = useRef(false);
   const latestValueRef = useRef(value);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchSeqRef = useRef(0);
 
   useEffect(() => {
     latestValueRef.current = value;
   }, [value]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    };
-  }, []);
 
   const hasCoords =
     typeof value.latitude === "number" &&
@@ -170,8 +134,8 @@ export default function LocationPicker({
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setGeoError(
         isEn
-          ? "Your browser does not support automatic GPS detection. Use the nearby place search or paste a Google Maps link below."
-          : "Browser tidak mendukung deteksi GPS otomatis. Gunakan kolom cari lokasi atau tempel link Google Maps di bawah."
+          ? "Your browser does not support automatic GPS detection. Open the manual map pin or edit the address below."
+          : "Browser tidak mendukung deteksi GPS otomatis. Buka peta manual di bawah atau ubah detail alamat manual."
       );
       onLocationDenied?.();
       return;
@@ -200,14 +164,14 @@ export default function LocationPicker({
           setPermissionState("denied");
           setGeoError(
             isEn
-              ? "Location access is blocked in your browser settings. Enable it via the lock/tune icon next to the URL bar, or search a place / paste a Google Maps link below."
-              : "Akses lokasi diblokir oleh browser Anda. Aktifkan lewat ikon gembok/pengaturan di sebelah URL browser, atau ketik lokasi / tempel link Google Maps di bawah."
+              ? "Location access is blocked in your browser settings. Enable it via the lock/tune icon next to the URL bar, or place your pin manually on the map below."
+              : "Akses lokasi diblokir oleh browser Anda. Aktifkan lewat ikon gembok/pengaturan di sebelah URL browser, atau pasang titik manual pada peta."
           );
         } else {
           setGeoError(
             isEn
-              ? "Could not detect GPS coordinates automatically. Try again or search a place / paste a Google Maps link below."
-              : "Titik GPS belum terdeteksi otomatis. Coba lagi atau ketik lokasi / tempel link Google Maps di bawah."
+              ? "Could not detect GPS coordinates automatically. Try again or place your pin manually on the map."
+              : "Titik GPS belum terdeteksi otomatis. Coba lagi atau pasang titik manual pada peta."
           );
         }
         onLocationDenied?.();
@@ -239,8 +203,8 @@ export default function LocationPicker({
           if (status.state === "denied") {
             setGeoError(
               isEn
-                ? "Location access is currently blocked in your browser. Enable it via the address bar settings, or search a place / paste a Google Maps link below."
-                : "Akses lokasi saat ini diblokir di pengaturan browser Anda. Aktifkan lewat ikon pengaturan di sebelah URL, atau ketik lokasi / tempel link Google Maps di bawah."
+                ? "Location access is currently blocked in your browser. Enable it via the address bar settings, or place your pin manually on the map."
+                : "Akses lokasi saat ini diblokir di pengaturan browser Anda. Aktifkan lewat ikon pengaturan di sebelah URL, atau pasang titik manual pada peta."
             );
             onLocationDenied?.();
             return;
@@ -259,112 +223,17 @@ export default function LocationPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRequest, hasCoords]);
 
-  const executeNearbySearch = async (rawQuery: string) => {
-    const trimmed = rawQuery.trim();
-    if (trimmed.length < 2) {
-      setPlaceResults([]);
-      setPlaceSearchError(null);
-      return;
-    }
-
-    // Cek jika user menempelkan link Google Maps atau koordinat mentah
-    const pastedCoords = parseGoogleMapsCoords(trimmed);
-    if (
-      pastedCoords &&
-      pastedCoords.lat >= -90 &&
-      pastedCoords.lat <= 90 &&
-      pastedCoords.lng >= -180 &&
-      pastedCoords.lng <= 180
-    ) {
-      const lat = Number(pastedCoords.lat.toFixed(6));
-      const lng = Number(pastedCoords.lng.toFixed(6));
-      setPlaceResults([]);
-      setPlaceSearchError(null);
-      setGeoError(null);
-      onChange({ ...latestValueRef.current, latitude: lat, longitude: lng });
-      setFocusSeq((n) => n + 1);
-      setSearchingPlaces(true);
-      await reverseGeocodeCoords(lat, lng);
-      setSearchingPlaces(false);
-      return;
-    }
-
-    const reqSeq = ++searchSeqRef.current;
-    setSearchingPlaces(true);
-    setPlaceSearchError(null);
-    try {
-      const res = await searchKupangPlaces({ query: trimmed, lang });
-      if (reqSeq !== searchSeqRef.current) return;
-
-      if (!res.success) {
-        setPlaceResults([]);
-        setPlaceSearchError(res.error ?? null);
-        return;
-      }
-
-      setPlaceResults(res.results);
-      if (res.results.length === 0) {
-        setPlaceSearchError(
-          isEn
-            ? "No matching place found in Kupang. Try another street name, or paste a Google Maps link / coordinates directly."
-            : "Tempat belum terindeks di peta publik. Coba ketik nama jalan terdekat, atau langsung salin-tempel link titik dari Google Maps ke kolom ini."
-        );
-      }
-    } catch {
-      if (reqSeq !== searchSeqRef.current) return;
-      setPlaceSearchError(
-        isEn
-          ? "Failed to search nearby places. Try again or paste a Google Maps link."
-          : "Gagal mencari lokasi. Coba lagi atau tempel link Google Maps."
-      );
-    } finally {
-      if (reqSeq === searchSeqRef.current) {
-        setSearchingPlaces(false);
-      }
-    }
-  };
-
-  const handlePlaceInputChange = (nextVal: string) => {
-    setPlaceQuery(nextVal);
-    setPlaceSearchError(null);
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
-    const cleaned = nextVal.trim();
-    if (cleaned.length < 2) {
-      searchSeqRef.current++;
-      setPlaceResults([]);
-      setSearchingPlaces(false);
-      return;
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
-      void executeNearbySearch(cleaned);
-    }, NEARBY_DEBOUNCE_MS);
-  };
-
-  const handleSelectPlace = (place: PlaceSuggestion) => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    searchSeqRef.current++;
+  const handlePickManualKupangCenter = async () => {
+    const defaultLat = -10.1772;
+    const defaultLng = 123.607;
     setGeoError(null);
-    setPlaceSearchError(null);
-    setPlaceResults([]);
-    setPlaceQuery(place.title);
-
     onChange({
       ...latestValueRef.current,
-      latitude: place.latitude,
-      longitude: place.longitude,
+      latitude: defaultLat,
+      longitude: defaultLng,
     });
     setFocusSeq((n) => n + 1);
-    onAutoAddressResolved?.({
-      address: place.fullAddress,
-      city: place.city,
-      province: place.province,
-      postalCode: place.postalCode,
-    });
+    await reverseGeocodeCoords(defaultLat, defaultLng);
   };
 
   const handleManualPinMove = async (lat: number, lng: number) => {
@@ -386,176 +255,65 @@ export default function LocationPicker({
           </p>
           <p className="text-[11px] text-stone-500 font-light mt-0.5">
             {isEn
-              ? "Allow browser GPS, type any place/street, or paste a Google Maps share link."
-              : "Izinkan GPS browser, ketik nama tempat/jalan, atau salin-tempel link Google Maps."}
+              ? "Allow browser GPS or drag the map pin to match your exact delivery spot."
+              : "Izinkan GPS browser atau geser pin pada peta sesuai lokasi pengantaran Anda."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={requestCurrentLocation}
-          disabled={locating}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-[10px] uppercase tracking-[0.14em] transition-colors disabled:opacity-50 cursor-pointer"
-        >
-          <svg
-            className="w-3.5 h-3.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.6}
-            viewBox="0 0 24 24"
-            aria-hidden="true"
+        <div className="flex flex-wrap items-center gap-2">
+          {!hasCoords && (
+            <button
+              type="button"
+              onClick={() => void handlePickManualKupangCenter()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-stone-300 bg-white hover:border-stone-900 text-stone-900 text-[10px] uppercase tracking-[0.14em] transition-colors cursor-pointer"
+            >
+              {isEn ? "Open Map Pin" : "Pilih Manual di Peta"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={requestCurrentLocation}
+            disabled={locating}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-[10px] uppercase tracking-[0.14em] transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"
-            />
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"
-            />
-          </svg>
-          <span>
-            {locating
-              ? isEn
-                ? "Waiting Permission..."
-                : "Menunggu Izin..."
-              : hasCoords
-              ? isEn
-                ? "Re-detect GPS"
-                : "Deteksi Ulang GPS"
-              : permissionState === "denied"
-              ? isEn
-                ? "Retry GPS"
-                : "Coba Lagi GPS"
-              : isEn
-              ? "Use Current GPS"
-              : "Izinkan & Ambil GPS"}
-          </span>
-        </button>
-      </div>
-
-      {/* Grab/Gojek-Style Live Nearby Search + Google Maps Link Paste */}
-      <div className="space-y-2 relative">
-        <label className="block text-[11px] uppercase tracking-[0.12em] text-stone-600 font-normal">
-          {isEn
-            ? "Search Place / Street or Paste Google Maps Link (Kupang)"
-            : "Cari Tempat / Jalan atau Tempel Link Google Maps (Kupang)"}
-        </label>
-        <div className="flex items-stretch border border-stone-300 focus-within:border-stone-900 bg-white transition-colors">
-          <div className="flex items-center pl-3 text-stone-400">
             <svg
               className="w-3.5 h-3.5"
               fill="none"
               stroke="currentColor"
-              strokeWidth={1.5}
+              strokeWidth={1.6}
               viewBox="0 0 24 24"
               aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"
+              />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"
               />
             </svg>
-          </div>
-          <input
-            type="text"
-            value={placeQuery}
-            onChange={(e) => handlePlaceInputChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-                void executeNearbySearch(placeQuery);
-              }
-            }}
-            placeholder={
-              isEn
-                ? "Type e.g. Hotel, Jl. El Tari, or paste https://maps.google.com/..."
-                : "Ketik mis. Hotel, Jl. El Tari, atau tempel link Google Maps..."
-            }
-            className="flex-1 px-3 py-2.5 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none rounded-none"
-          />
-          {placeQuery && (
-            <button
-              type="button"
-              onClick={() => {
-                searchSeqRef.current++;
-                setPlaceQuery("");
-                setPlaceResults([]);
-                setPlaceSearchError(null);
-              }}
-              aria-label="Clear location search"
-              className="px-2.5 text-stone-400 hover:text-stone-900 transition-colors cursor-pointer"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={searchingPlaces}
-            onClick={() => {
-              if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-              void executeNearbySearch(placeQuery);
-            }}
-            className="px-4 bg-stone-900 text-white text-[10px] uppercase tracking-[0.14em] hover:bg-stone-800 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {searchingPlaces ? "..." : isEn ? "Find" : "Cari"}
+            <span>
+              {locating
+                ? isEn
+                  ? "Waiting Permission..."
+                  : "Menunggu Izin..."
+                : hasCoords
+                ? isEn
+                  ? "Re-detect GPS"
+                  : "Deteksi Ulang GPS"
+                : permissionState === "denied"
+                ? isEn
+                  ? "Retry GPS"
+                  : "Coba Lagi GPS"
+                : isEn
+                ? "Use Current GPS"
+                : "Izinkan & Ambil GPS"}
+            </span>
           </button>
         </div>
-
-        {placeSearchError && (
-          <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 px-3 py-2 font-light">
-            {placeSearchError}
-          </p>
-        )}
-
-        {placeResults.length > 0 && (
-          <div className="border border-stone-200 bg-white divide-y divide-stone-100 max-h-56 overflow-y-auto">
-            {placeResults.map((place) => (
-              <button
-                key={place.id}
-                type="button"
-                onClick={() => handleSelectPlace(place)}
-                className="w-full text-left px-3 py-2.5 hover:bg-stone-50 transition-colors flex items-start gap-2.5 cursor-pointer"
-              >
-                <svg
-                  className="w-3.5 h-3.5 text-stone-500 mt-0.5 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.5}
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"
-                  />
-                </svg>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-stone-900 truncate">
-                    {place.title}
-                  </p>
-                  {place.subtitle && (
-                    <p className="text-[11px] text-stone-500 font-light line-clamp-1">
-                      {place.subtitle}
-                    </p>
-                  )}
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Waiting for native browser permission prompt */}
